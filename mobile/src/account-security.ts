@@ -15,7 +15,7 @@ export async function changeAccountEmail(email:string){
 }
 export async function changeAccountPassword(current:string,password:string,confirm:string,nonce=''){
  if(!current||current.length>128)throw Error('現在のパスワードを入力してください。');
- if(password.length<12||password.length>128||password!==confirm)throw Error('12文字以上の新しいパスワードと確認欄を一致させてください。');
+ if(password.length<8||password.length>128||password!==confirm)throw Error('8文字以上の新しいパスワードと確認欄を一致させてください。');
  if(password===current)throw Error('現在とは異なるパスワードを設定してください。');
  if(nonce&&!/^\d{6}$/.test(nonce))throw Error('確認コードを6桁で入力してください。');
  await verifyAccount();const result=await supabaseAuth.auth.updateUser({password,current_password:current,...(nonce?{nonce}:{})});if(result.error)throw result.error;

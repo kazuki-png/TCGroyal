@@ -21,7 +21,7 @@ export const supabaseAuth = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY,
     if (new URL(url).origin !== SUPABASE_URL) throw Error('認証サービスの接続先が一致しません。');
     return fetch(input, { ...await upgradePkceRequest(url, init, SUPABASE_URL, pkceHash), redirect: 'error' });
   } },
-  auth: { storage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce', lock: processLock, storageKey: 'tcg-royal-supabase-preview-v1' },
+  auth: { storage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce', lock: Platform.OS==='web'?undefined:processLock, storageKey: 'tcg-royal-supabase-preview-v1' },
 });
 AppState.addEventListener('change', state => { if (state === 'active') supabaseAuth.auth.startAutoRefresh(); else supabaseAuth.auth.stopAutoRefresh(); });
 if (AppState.currentState === 'active') supabaseAuth.auth.startAutoRefresh();
@@ -38,13 +38,21 @@ export async function confirmedSupabaseUser() {
 export async function signupWithConfirmation(email: string, password: string) {
   const response = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_PUBLISHABLE_KEY } });
   if (!response.ok || (await response.json()).mailer_autoconfirm !== false) throw Error('新規登録のメール確認設定を確認中です。時間をおいてお試しください。');
-  const result = await supabaseAuth.auth.signUp({ email, password, options: { emailRedirectTo: AUTH_REDIRECT_URL } });
+  // Email confirmation only: no browser-specific verifier is needed. Do not
+  // consume the emailed session; the user signs in with their password afterward.
+  const signupClient=Platform.OS==='web'?createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,flowType:'implicit',storageKey:'tcg-signup-confirmation'}}):supabaseAuth;
+  const result = await signupClient.auth.signUp({ email, password, options: { emailRedirectTo: AUTH_REDIRECT_URL } });
   if (result.error) throw result.error;
 }
 export async function handleSupabaseAuthLink(value: string) {
   const url = new URL(value);
   const expected = new URL(AUTH_REDIRECT_URL);
   if (url.protocol !== expected.protocol || url.host !== expected.host || url.pathname !== expected.pathname || url.username || url.password) return false;
+  if(Platform.OS==='web'){
+    const fragment=new URLSearchParams(url.hash.slice(1));
+    if(fragment.has('error')){window.history.replaceState(null,'',AUTH_REDIRECT_URL);throw Error('確認リンクが無効か期限切れです。もう一度お試しください。')}
+    if(fragment.get('type')==='signup'&&fragment.has('access_token')){window.history.replaceState(null,'',AUTH_REDIRECT_URL);return true}
+  }
   if (Platform.OS === 'web' && !url.searchParams.has('code') && !url.searchParams.has('error')) return false;
   if (url.searchParams.has('error')) throw Error('確認リンクが無効か期限切れです。もう一度お試しください。');
   const code = url.searchParams.get('code');
@@ -60,10 +68,11 @@ export function supabaseAuthError(error: unknown) {
     mfa_verification_failed: '認証アプリのコードが正しくありません。新しいコードを確認してください。', mfa_challenge_expired: '認証コードの有効期限が切れました。もう一度お試しください。',
     invalid_credentials: 'メールアドレスまたはパスワードが正しくありません。', email_not_confirmed: '確認メールのリンクを開いてからログインしてください。',
     over_request_rate_limit: '試行回数が多いため、時間をおいてお試しください。', over_email_send_rate_limit: 'メール送信の上限に達しました。時間をおいてお試しください。',
-    user_banned: 'このアカウントではログインできません。運営へお問い合わせください。', weak_password: '12文字以上の、推測されにくいパスワードを設定してください。',
+    user_banned: 'このアカウントではログインできません。運営へお問い合わせください。', weak_password: '8文字以上の、推測されにくいパスワードを設定してください。',
     same_password: '現在とは異なるパスワードを設定してください。', reauthentication_needed: '本人確認の有効期限が切れました。再設定メールをもう一度送信してください。',
     otp_expired: '確認リンクの有効期限が切れています。再設定メールをもう一度送信してください。',
     flow_state_not_found: 'この再設定リンクは使用済みか期限切れです。再設定メールをもう一度送信してください。',
+    pkce_code_verifier_not_found: '確認メールを送信したブラウザで開き直してください。新規登録のメール確認後であれば、メールアドレスとパスワードでログインできます。',
     bad_code_verifier: 'メールを送信したアプリと同じ端末で、最新の再設定リンクを開いてください。',
   };
   return messages[code ?? ''] ?? serviceErrorMessage(error, '認証を完了できません。通信状態を確認して、もう一度お試しください。');

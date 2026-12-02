@@ -23,5 +23,6 @@ describe('account settings updates',()=>{
   await changeAccountPassword('current-fixture','changed-fixture','changed-fixture','123456');expect(mocks.update).toHaveBeenCalledWith({current_password:'current-fixture',password:'changed-fixture',nonce:'123456'});
   const failure={code:'reauthentication_needed'};mocks.update.mockResolvedValue({error:failure});await expect(changeAccountPassword('old','changed-fixture','changed-fixture')).rejects.toEqual(failure);
  });
+ it('accepts an eight-character new password',async()=>{await changeAccountPassword('old-password','Abcd123!','Abcd123!');expect(mocks.update).toHaveBeenCalledWith({current_password:'old-password',password:'Abcd123!'})});
  it('requests a confirmation code only when explicitly invoked',async()=>{expect(mocks.reauthenticate).not.toHaveBeenCalled();await sendAccountConfirmation();expect(mocks.reauthenticate).toHaveBeenCalledOnce()});
 });

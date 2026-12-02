@@ -4,7 +4,7 @@ export const MOBILE_PREVIEW_ORIGIN = `https://${MOBILE_PREVIEW_HOST}`
 const mobilePaths = new Set([
   '/lending/test', '/lending/download',
   '/api/lending/identity/callback', '/lending/about', '/lending/privacy', '/lending/terms',
-  '/api/lending/account', '/api/lending/catalog', '/api/lending/card-image',
+  '/api/lending/guest-catalog', '/api/lending/account', '/api/lending/catalog', '/api/lending/card-image',
   '/api/lending/documents', '/api/lending/notifications', '/api/lending/workflow',
   '/api/lending/reminders', '/api/lending/support-cases', '/api/lending/session', '/api/lending/cards',
 ])

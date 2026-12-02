@@ -1,3 +1,4 @@
+import {GuestAssessment} from './src/screens/GuestAssessment';
 import {ConsentLinks} from './src/screens/ConsentLinks';
 import {Alert} from './src/alert';
 import {colors} from './src/theme';
@@ -169,7 +170,7 @@ function LendingApp() {
       if (event === 'SIGNED_OUT' && isSupabasePreviewConnected()) {void unregisterStatusPush(false).catch(()=>{}); clearRuntimeSession(); setState(null); setInboxAccount(null);setInboxCases([]);setReturnToInbox(false);setFocusedLoan(null); }
     }).data.subscription;
     async function open(url: string) {
-      try { if (await handleSupabaseAuthLink(url) && live) { setState(null); setInboxAccount(null);setReturnToInbox(false);setFocusedLoan(null); setNotice('メールの確認が完了しました。画面の案内に沿って続けてください。'); } }
+      try { if (await handleSupabaseAuthLink(url) && live) { setTab('account'); setState(null); setInboxAccount(null);setReturnToInbox(false);setFocusedLoan(null); setNotice('メールの確認が完了しました。画面の案内に沿って続けてください。'); } }
       catch (cause) { if (live) setError(supabaseAuthError(cause)); }
     }
     const links = Linking.addEventListener('url', event => { void open(event.url); });
@@ -237,7 +238,7 @@ function LendingApp() {
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       {notice ? <Text accessibilityLiveRegion="polite" style={styles.success}>{notice}</Text> : null}
       {!state && (busy || restoring) && <ActivityIndicator accessibilityLabel="接続を確認中" color={colors.gold} />}
-      {!state && tab==='home'&&!recovering?<View style={styles.card}><Text style={styles.title}>カードを選んで申し込む</Text><Text style={styles.body}>名前・型番・写真からカードを探し、複数枚まとめて査定を依頼できます。</Text><Action label="申し込みを始める" onPress={()=>switchTab('assessment')}/><Text style={styles.muted}>査定依頼 → カードの現物確認 → 正式な条件の確認。契約にはログインと本人確認が必要です。</Text></View>:!state && <>
+      {!state && tab==='home'&&!recovering?<View style={styles.card}><Text style={styles.title}>カードを選んで申し込む</Text><Text style={styles.body}>名前・型番・写真からカードを探し、複数枚まとめて査定を依頼できます。</Text><Action label="申し込みを始める" onPress={()=>switchTab('assessment')}/><Text style={styles.muted}>査定依頼 → カードの現物確認 → 正式な条件の確認。契約にはログインと本人確認が必要です。</Text></View>:!state&&tab==='assessment'&&!recovering?<GuestAssessment onLogin={()=>switchTab('account')}/>:!state && <>
         <Text style={styles.muted}>{supportOpen && !recovering ? '登録カードが見つからない場合や未鑑定カードも、サポートへ相談できます。' : tab === 'assessment' ? 'カードの査定・申込にはログインが必要です。' : tab === 'loans' ? '申込状況・返済額・返済期限を確認できます。ログインしてください。' : tab === 'inbox' ? '申込や本人確認に関するお知らせを確認できます。ログインしてください。' : '登録情報・本人確認書類を管理できます。ログインしてください。'}</Text>
         {supportOpen && !recovering ? <><SupportEstimate onLogin={()=>setSupportOpen(false)}/><Action label="ログインへ戻る" onPress={() => setSupportOpen(false)}/></> : <>
         {!recovering && <Action label="個別見積もりを相談" onPress={() => setSupportOpen(true)}/>}

@@ -1,6 +1,6 @@
 import {useEffect,useState,type ReactNode} from 'react';
 import {Image,Modal,Pressable,ScrollView,Text,View} from 'react-native';
-import type {CollateralItem} from '../../../lib/lending/collateral-types';
+import {certificationNumberPattern,type CollateralItem} from '../../../lib/lending/collateral-types';
 import {useReferenceEstimate} from '../use-reference-estimate';
 import {useAppBack} from '../use-app-back';
 import {RoyalIcon} from '../RoyalIcon';
@@ -9,7 +9,7 @@ import {Button,Field,ui,yen} from '../ui';
 
 export function ApplicationSummary({items,active,onRemove,onContinue,onProceed,notice='',error='',form,busy=false,canProceed=true,proceedLabel='申請に進む',onUpdate,reference:suppliedReference}:{reference?:ReturnType<typeof useReferenceEstimate>;items:CollateralItem[];active:boolean;onRemove:(id:string)=>void;onContinue:()=>void;onProceed:()=>void;notice?:string;error?:string;form?:ReactNode;busy?:boolean;canProceed?:boolean;proceedLabel?:string;onUpdate?:(id:string,patch:Partial<CollateralItem>)=>void}){
  const ownReference=useReferenceEstimate(items,active&&!suppliedReference),reference=suppliedReference??ownReference,[expanded,setExpanded]=useState<string|null>(null),[actionsHeight,setActionsHeight]=useState(126);
- const [edit,setEdit]=useState<{cardNumber:string;quantity:string;grade:string;condition:string}|null>(null),[editError,setEditError]=useState('');
+ const [edit,setEdit]=useState<{cardNumber:string;quantity:string;grade:string;condition:string;certificationNumbers:string[]}|null>(null),[editError,setEditError]=useState('');
  const selected=items.find(item=>item.id===expanded),estimate=reference.estimate;
  useAppBack(active&&!!selected,45,()=>{setExpanded(null);return true});
  useEffect(()=>{if(!active||!estimate)return;const timer=setTimeout(reference.refresh,Math.max(0,Date.parse(estimate.expiresAt)-Date.now())+100);return()=>clearTimeout(timer)},[active,estimate,reference.refresh]);
@@ -25,9 +25,11 @@ export function ApplicationSummary({items,active,onRemove,onContinue,onProceed,n
    {!!notice&&<Text accessibilityLiveRegion="polite" numberOfLines={2} style={ui.muted}>{notice}</Text>}
    <Text style={[ui.title,{fontSize:18,marginBottom:4}]}>現在の融資申込カード</Text>
    {items.map(item=><View key={item.id} style={{borderWidth:1,borderColor:colors.border,borderRadius:12,backgroundColor:colors.surface}}>
-    <Pressable accessibilityRole="button" accessibilityLabel={item.name+'を拡大表示'} disabled={busy} onPress={()=>{setExpanded(item.id);setEdit({cardNumber:item.cardNumber,quantity:String(item.quantity),grade:item.grade,condition:item.condition});setEditError('')}} style={({pressed})=>({padding:10,paddingRight:38,flexDirection:'row',alignItems:'center',gap:10,opacity:pressed?.7:1})}>
+    <Pressable accessibilityRole="button" accessibilityLabel={item.name+'を拡大表示'} disabled={busy} onPress={()=>{setExpanded(item.id);setEdit({cardNumber:item.cardNumber,quantity:String(item.quantity),grade:item.grade,condition:item.condition,certificationNumbers:item.certificationNumbers??[]});setEditError('')}} style={({pressed})=>({padding:10,paddingRight:38,flexDirection:'row',alignItems:'center',gap:10,opacity:pressed?.7:1})}>
      {item.imageUrl?<Image alt={item.name} source={{uri:item.imageUrl}} accessibilityLabel={item.name+'の画像'} style={{width:52,height:72}} resizeMode="contain"/>:<View style={{width:52,height:72,alignItems:'center',justifyContent:'center'}}><RoyalIcon name="document" size={24} color={colors.muted}/></View>}
-     <View style={{flex:1,gap:3}}><Text numberOfLines={2} ellipsizeMode="tail" style={{color:colors.text,fontWeight:'600',fontSize:14,lineHeight:20}}>{item.name}</Text><Text numberOfLines={1} ellipsizeMode="tail" style={{color:colors.muted,fontSize:11,lineHeight:16}}>{item.cardNumber||'型番未登録'} / {item.grade}</Text><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:6}}><Text style={{color:colors.text,fontSize:12}}>{item.quantity}枚</Text><Text style={{color:colors.gold,fontSize:13,fontWeight:'600',flexShrink:1}}>{amount(item)}</Text></View><Text style={{color:colors.muted,fontSize:12}}>{valuation(item)}</Text></View>
+     <View style={{flex:1,gap:3}}><Text numberOfLines={2} ellipsizeMode="tail" style={{color:colors.text,fontWeight:'600',fontSize:14,lineHeight:20}}>{item.name}</Text><Text numberOfLines={1} ellipsizeMode="tail" style={{color:colors.muted,fontSize:11,lineHeight:16}}>{item.cardNumber||'型番未登録'} / {item.grade}</Text><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:6}}><Text style={{color:colors.text,fontSize:12}}>{item.quantity}枚</Text><Text style={{color:colors.gold,fontSize:13,fontWeight:'600',flexShrink:1}}>{amount(item)}</Text></View><Text style={{color:colors.muted,fontSize:12}}>{valuation(item)}</Text>
+      {onUpdate&&<Text numberOfLines={1} style={{color:colors.gold,fontSize:12}}>{item.certificationNumbers?.some(Boolean)?'鑑定番号 '+item.certificationNumbers.filter(Boolean).join('、'):'鑑定番号を入力（任意）'}</Text>}
+     </View>
     </Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel={item.name+'を申込から削除'} disabled={busy} onPress={()=>onRemove(item.id)} style={{position:'absolute',right:0,top:0,width:36,height:36,alignItems:'center',justifyContent:'center'}}><RoyalIcon name="close" size={14} color={colors.muted}/></Pressable>
    </View>)}
@@ -44,7 +46,27 @@ export function ApplicationSummary({items,active,onRemove,onContinue,onProceed,n
   </View>
   <Modal transparent visible={!!selected&&active} animationType="fade" onRequestClose={()=>setExpanded(null)}>
    <View style={{flex:1,backgroundColor:'#000C',justifyContent:'center',padding:20}}><Pressable accessibilityRole="button" accessibilityLabel="背景をタップして拡大表示を閉じる" onPress={()=>setExpanded(null)} style={{position:'absolute',top:0,left:0,bottom:0,right:0}}/>
-    <View style={{backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:16,maxHeight:'90%',padding:16,gap:12}}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:10}}>{selected&&<>{selected.imageUrl?<Image alt={selected.name} source={{uri:selected.imageUrl}} accessibilityLabel={selected.name+'の拡大画像'} style={{width:'100%',height:300}} resizeMode="contain"/>:<Text style={ui.muted}>画像なし</Text>}<Text style={[ui.title,{fontSize:18}]}>{selected.name}</Text><Text style={ui.body}>{selected.cardNumber||'型番未登録'} / {selected.grade} / {selected.quantity}枚</Text><Text style={{color:colors.gold,fontSize:18,fontWeight:'700'}}>{amount(selected)}</Text><Text style={ui.body}>{valuation(selected)}</Text>{onUpdate&&edit&&<><Field label="カード番号" value={edit.cardNumber} onChangeText={cardNumber=>setEdit({...edit,cardNumber})} maxLength={100}/><Field label="枚数" value={edit.quantity} onChangeText={quantity=>setEdit({...edit,quantity})} keyboardType="number-pad" maxLength={3}/><Field label="鑑定・グレード" value={edit.grade} onChangeText={grade=>setEdit({...edit,grade})} maxLength={60}/><Field label="カードの状態（任意）" value={edit.condition} onChangeText={condition=>setEdit({...edit,condition})} maxLength={300} multiline/>{!!editError&&<Text accessibilityRole="alert" style={ui.error}>{editError}</Text>}</>}</>}</ScrollView>{onUpdate&&selected&&edit&&<Button title="変更を保存" disabled={busy} onPress={()=>{const quantity=/^[1-9]\d{0,2}$/.test(edit.quantity)?Number(edit.quantity):0;if(quantity<1||quantity>100||items.reduce((sum,item)=>sum+(item.id===selected.id?quantity:item.quantity),0)>100){setEditError('枚数は合計100枚以内で入力してください。');return}onUpdate(selected.id,{...edit,quantity});setExpanded(null)}}/>}<Button title="閉じる" secondary onPress={()=>setExpanded(null)}/></View>
+    <View style={{backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:16,maxHeight:'90%',padding:16,gap:12}}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:10}}>{selected&&<>{selected.imageUrl?<Image alt={selected.name} source={{uri:selected.imageUrl}} accessibilityLabel={selected.name+'の拡大画像'} style={{width:'100%',height:300}} resizeMode="contain"/>:<Text style={ui.muted}>画像なし</Text>}<Text style={[ui.title,{fontSize:18}]}>{selected.name}</Text><Text style={ui.body}>{selected.cardNumber||'型番未登録'} / {selected.grade} / {selected.quantity}枚</Text><Text style={{color:colors.gold,fontSize:18,fontWeight:'700'}}>{amount(selected)}</Text><Text style={ui.body}>{valuation(selected)}</Text>{onUpdate&&edit&&<><Field label="カード番号" value={edit.cardNumber} onChangeText={cardNumber=>setEdit({...edit,cardNumber})} maxLength={100}/><Field label="枚数" value={edit.quantity} onChangeText={quantity=>setEdit({...edit,quantity})} keyboardType="number-pad" maxLength={3}/><Field label="鑑定・グレード" value={edit.grade} onChangeText={grade=>setEdit({...edit,grade})} maxLength={60}/>
+      {Array.from({length:Math.min(100,Number(edit.quantity)||0)},(_,index)=><Field
+       key={index}
+       label={Number(edit.quantity)===1?'鑑定番号（任意）':(index+1)+'枚目の鑑定番号（任意）'}
+       value={edit.certificationNumbers[index]??''}
+       placeholder="鑑定ラベルの番号"
+       autoCapitalize="none"
+       autoCorrect={false}
+       maxLength={40}
+       onChangeText={value=>setEdit(current=>{
+        if(!current)return current;
+        const certificationNumbers=[...current.certificationNumbers];
+        certificationNumbers[index]=value;
+        return {...current,certificationNumbers};
+       })}
+      />)}<Field label="カードの状態（任意）" value={edit.condition} onChangeText={condition=>setEdit({...edit,condition})} maxLength={300} multiline/>{!!editError&&<Text accessibilityRole="alert" style={ui.error}>{editError}</Text>}</>}</>}</ScrollView>{onUpdate&&selected&&edit&&<Button title="変更を保存" disabled={busy} onPress={()=>{const quantity=/^[1-9]\d{0,2}$/.test(edit.quantity)?Number(edit.quantity):0;if(quantity<1||quantity>100||items.reduce((sum,item)=>sum+(item.id===selected.id?quantity:item.quantity),0)>100){setEditError('枚数は合計100枚以内で入力してください。');return}const certificationNumbers=Array.from({length:quantity},(_,index)=>(edit.certificationNumbers[index]??'').normalize('NFKC').trim());
+        if(certificationNumbers.some(number=>!certificationNumberPattern.test(number))){
+         setEditError('鑑定番号は半角英数字とハイフンで入力してください。');return;
+        }
+        onUpdate(selected.id,{...edit,quantity,certificationNumbers:certificationNumbers.some(Boolean)?certificationNumbers:undefined});
+        setExpanded(null)}}/>}<Button title="閉じる" secondary onPress={()=>setExpanded(null)}/></View>
    </View>
   </Modal>
  </View>;

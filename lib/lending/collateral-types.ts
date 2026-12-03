@@ -1,6 +1,7 @@
+export const certificationNumberPattern = /^[A-Za-z0-9-]{0,40}$/;
 export interface CollateralItem {
  id:string;name:string;cardNumber:string;quantity:number;grade:string;condition:string;
- source:'snkrdunk'|'catalog'|'manual';productId:string|null;cardUid:string|null;imageUrl?:string|null;
+ source:'snkrdunk'|'catalog'|'manual';productId:string|null;cardUid:string|null;imageUrl?:string|null;certificationNumbers?:string[];
 }
 export interface CollateralInspection {id:string;quantity:number;checked:boolean}
 export const collateralQuantity=(items:CollateralItem[])=>items.reduce((sum,item)=>sum+item.quantity,0);

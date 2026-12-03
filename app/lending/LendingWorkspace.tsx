@@ -91,7 +91,9 @@ function LoanActions({ loan, admin, send, busy, allowOffer=true }: { loan: Workf
       {action === 'receive' && <>
         <p className="text-sm leading-6 text-zinc-300">現物の到着後、申込内容との照合を行い、受領・検品を完了します。{loan.cert_number?'現物のラベルを読み取り、申込時と同じ鑑定番号を入力してください。':'PSA鑑定番号の入力は不要です。'}</p>
         {loan.cert_number&&<label className="block text-sm">現物のPSA鑑定番号<input className={field} name="cert" inputMode="numeric" pattern="[0-9]{6,12}" required /></label>}
-        {loan.collateral_items?.map(item=><div key={item.id} className="space-y-3 rounded-xl border border-white/10 p-4"><p>{item.name} / 申込 {item.quantity}枚 / {item.grade} / {item.condition}</p><label className="block text-sm">{item.name} の現物枚数<input className={field} name={`quantity-${item.id}`} type="number" min={1} max={100} defaultValue={item.quantity} required/></label><label className="flex gap-3 text-sm"><input type="checkbox" name={`checked-${item.id}`} required/>この明細の現物・枚数・状態を照合しました</label></div>)}
+        {loan.collateral_items?.map(item=><div key={item.id} className="space-y-3 rounded-xl border border-white/10 p-4"><p>{item.name} / 申込 {item.quantity}枚 / {item.grade} / {item.condition}</p>
+         {item.certificationNumbers?.map((number,index)=>number&&<p key={index} className="text-sm">{index+1}枚目の申告鑑定番号 {number}</p>)}
+         <label className="block text-sm">{item.name} の現物枚数<input className={field} name={`quantity-${item.id}`} type="number" min={1} max={100} defaultValue={item.quantity} required/></label><label className="flex gap-3 text-sm"><input type="checkbox" name={`checked-${item.id}`} required/>この明細の現物・枚数・状態を照合しました</label></div>)}
         <label className="flex items-start gap-3 text-sm"><input type="checkbox" name="inspected" required className="mt-1" />現物のカード・状態と申込内容を照合しました（鑑定品はラベル・スラブも確認）</label>
         {inputError&&<p role="alert" className="rounded-lg bg-red-950/40 p-3 text-sm text-red-200">{inputError}</p>}
       </>}

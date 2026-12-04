@@ -1,4 +1,5 @@
 import {GuestAssessment} from './src/screens/GuestAssessment';
+import {LENDING_RETURN_NOTICE} from '../lib/lending/grade-policy';
 import {ConsentLinks} from './src/screens/ConsentLinks';
 import {Alert} from './src/alert';
 import {colors} from './src/theme';
@@ -77,6 +78,7 @@ function LoanTile({ loan, reference, send, busy,initialPanel='summary' }: { loan
       <ConsentLinks/><View style={styles.row}><Switch accessibilityLabel="契約条件への同意" value={consent} onValueChange={setConsent} disabled={busy} /><Text style={styles.body}>条件を確認し、同意します</Text></View>
       <Action label="この条件に同意する" disabled={busy || !consent} onPress={() => command('accept', { termsAccepted: true })} />
     </>}
+    {panel==='summary'&&loan.status==='submitted'&&<Text style={styles.muted}>PSA10のカードのみお送りください。{LENDING_RETURN_NOTICE}</Text>}
     {panel==='summary'&&['submitted','received','offered','accepted'].includes(loan.status) && <Action label="申込をキャンセル・返却を依頼" disabled={busy} onPress={()=>setPanel('cancel')}/>}
     {panel==='cancel'&&['submitted','received','offered','accepted'].includes(loan.status)&&<>
       <Text style={styles.body}>受領済みのカードは返却待ちになります。キャンセル後は融資を実行しません。</Text>
@@ -239,7 +241,7 @@ function LendingApp() {
       {notice ? <Text accessibilityLiveRegion="polite" style={styles.success}>{notice}</Text> : null}
       {!state && (busy || restoring) && <ActivityIndicator accessibilityLabel="接続を確認中" color={colors.gold} />}
       {!state && tab==='home'&&!recovering?<View style={styles.card}><Text style={styles.title}>カードを選んで申し込む</Text><Text style={styles.body}>名前・型番・写真からカードを探し、複数枚まとめて査定を依頼できます。</Text><Action label="申し込みを始める" onPress={()=>switchTab('assessment')}/><Text style={styles.muted}>査定依頼 → カードの現物確認 → 正式な条件の確認。契約にはログインと本人確認が必要です。</Text></View>:!state&&tab==='assessment'&&!recovering?<GuestAssessment onLogin={()=>switchTab('account')}/>:!state && <>
-        <Text style={styles.muted}>{supportOpen && !recovering ? '登録カードが見つからない場合や未鑑定カードも、サポートへ相談できます。' : tab === 'assessment' ? 'カードの査定・申込にはログインが必要です。' : tab === 'loans' ? '申込状況・返済額・返済期限を確認できます。ログインしてください。' : tab === 'inbox' ? '申込や本人確認に関するお知らせを確認できます。ログインしてください。' : '登録情報・本人確認書類を管理できます。ログインしてください。'}</Text>
+        <Text style={styles.muted}>{supportOpen && !recovering ? '登録カードが見つからない場合も、PSA10のカードはサポートへ相談できます。' : tab === 'assessment' ? 'カードの査定・申込にはログインが必要です。' : tab === 'loans' ? '申込状況・返済額・返済期限を確認できます。ログインしてください。' : tab === 'inbox' ? '申込や本人確認に関するお知らせを確認できます。ログインしてください。' : '登録情報・本人確認書類を管理できます。ログインしてください。'}</Text>
         {supportOpen && !recovering ? <><SupportEstimate onLogin={()=>setSupportOpen(false)}/><Action label="ログインへ戻る" onPress={() => setSupportOpen(false)}/></> : <>
         {!recovering && <Action label="個別見積もりを相談" onPress={() => setSupportOpen(true)}/>}
         <SupabaseLogin accessUrl={accessUrl} onConnected={reload} disabled={busy || restoring} onBusyChange={setBusy} recovering={recovering} onRecovered={() => setRecovering(false)}/>

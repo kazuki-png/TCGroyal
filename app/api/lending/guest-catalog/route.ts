@@ -4,6 +4,7 @@ import {checkWorkflowRateLimit} from '@/lib/lending/workflow-client'
 import {getClientIpFromHeaders} from '@/lib/security/rateLimit'
 import {catalogInput} from '@/lib/lending/catalog'
 import {discoverCards} from '@/lib/lending/discovery'
+import {LENDING_GRADE,LENDING_GRADE_ONLY} from '@/lib/lending/grade-policy'
 import {estimateBundle} from '@/lib/lending/bundle-estimate'
 export const runtime='nodejs'
 export const maxDuration=60
@@ -15,6 +16,7 @@ export async function POST(request:Request){
   const input=catalogInput.parse(JSON.parse((await boundedBody(request,8192)).toString('utf8')))
   if(input.action!=='discover'&&input.action!=='quote_bundle')return lendingJson({error:'ログインしてお申し込みください。'},401)
   if(input.action==='discover'&&(!input.query||input.page>5)||input.action==='quote_bundle'&&(input.items.length!==1||input.items[0].quantity!==1))return lendingJson({error:'カードを1枚選んでお試しください。'},400)
+  if(input.action==='quote_bundle'&&input.items.some(item=>item.grade!==LENDING_GRADE))return lendingJson({error:LENDING_GRADE_ONLY},422)
   const limits=await Promise.all([
    checkWorkflowRateLimit('lending:guest:'+input.action,getClientIpFromHeaders(request.headers),{limit:6,windowMs:60000}),
    checkWorkflowRateLimit('lending:guest-global','all',{limit:30,windowMs:60000}),

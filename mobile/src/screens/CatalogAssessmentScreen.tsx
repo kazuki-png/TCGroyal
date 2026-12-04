@@ -25,7 +25,8 @@ export function CatalogAssessmentScreen({onApplied,active=true}:{onApplied:()=>P
   return true;
  }
  const [query,setQuery]=useState(''),[category,setCategory]=useState('all'),[results,setResults]=useState<CatalogSearch|null>(null);
- const [selected,setSelected]=useState<CatalogCard|null>(null),[grade,setGrade]=useState<DeclaredGrade>('ungraded');
+ const [selected,setSelected]=useState<CatalogCard|null>(null);
+ const grade:DeclaredGrade='PSA10';
  const [assessment,setAssessment]=useState<CatalogAssessment|null>(null),[amount,setAmount]=useState(''),[notes,setNotes]=useState('');
  const [consent,setConsent]=useState(false),[busy,setBusy]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [imageMode,setImageMode]=useState(false),[asset,setAsset]=useState<ImagePicker.ImagePickerAsset|null>(null),[imageConsent,setImageConsent]=useState(false);
@@ -63,7 +64,7 @@ export function CatalogAssessmentScreen({onApplied,active=true}:{onApplied:()=>P
  }
  async function submit(){
   if(!assessment||!consent||registered)return;
-  const body={action:'submit',assessmentId:assessment.id,requestedAmount:amount,notes,consent:true},signature=JSON.stringify(body);
+  const body={action:'submit',assessmentId:assessment.id,requestedAmount:amount,notes,consent:true,psa10Confirmed:true},signature=JSON.stringify(body);
   if(submitKey.current?.signature!==signature)submitKey.current={signature,key:randomUUID()};
   const data=await lendingApi<{case:SupportCase}>('/catalog',{body:{...body,key:submitKey.current.key}});setRegistered(data.case);
   setNotice('査定依頼を受け付けました。貸付状況で見積もりと進捗を確認できます。');
@@ -99,7 +100,7 @@ export function CatalogAssessmentScreen({onApplied,active=true}:{onApplied:()=>P
    {busy&&<ActivityIndicator accessibilityLabel="処理中" color={colors.gold}/>}
    {results&&<View style={{gap:12}}>
     <Text style={ui.muted}>候補 {results.total}件 / {results.page}ページ。マスタのグレードも確認してください。</Text>
-    {results.cards.map(card=><Pressable key={card.public_uid} accessibilityRole="radio" accessibilityState={{checked:selected?.public_uid===card.public_uid,disabled:busy}} disabled={busy} style={[ui.card,selected?.public_uid===card.public_uid&&{borderColor:colors.gold}]} onPress={()=>{setSelected(card);setGrade('ungraded');invalidate()}}>
+    {results.cards.map(card=><Pressable key={card.public_uid} accessibilityRole="radio" accessibilityState={{checked:selected?.public_uid===card.public_uid,disabled:busy}} disabled={busy} style={[ui.card,selected?.public_uid===card.public_uid&&{borderColor:colors.gold}]} onPress={()=>{setSelected(card);invalidate()}}>
      {card.image_url&&/^https:\/\//.test(card.image_url)?<Image alt={card.name} accessibilityLabel={card.name} source={{uri:card.image_url}} style={{height:140,width:'100%'}} resizeMode="contain"/>:null}
      <Text style={ui.title}>{card.name}</Text><Text style={ui.body}>{card.card_number||'型番未登録'} / {card.category} / {card.grade}</Text>
     </Pressable>)}
@@ -109,8 +110,7 @@ export function CatalogAssessmentScreen({onApplied,active=true}:{onApplied:()=>P
    </View>}
    {selected&&!registered&&<View style={ui.card}>
     <Text style={ui.title}>選択したカード：{selected.name}</Text><Text style={ui.body}>{selected.card_number} / マスタ上のグレード {selected.grade}</Text><Text style={ui.label}>お手元のカードの状態</Text>
-    <Button title="この登録カードをまとめて申込に追加" disabled={busy} onPress={()=>addItem({name:selected.name.slice(0,100),cardNumber:selected.card_number??'',grade:grade==='ungraded'?'未鑑定':grade,condition:'',source:'catalog',productId:null,cardUid:selected.public_uid})}/>
-    {(['ungraded','PSA10','other'] as const).map(value=><Button key={value} icon={grade===value?'check':undefined} title={`${value==='ungraded'?'未鑑定':value==='PSA10'?'PSA10（自己申告）':'その他の鑑定・グレード'}`} secondary disabled={busy} onPress={()=>{setGrade(value);invalidate()}}/>)}
+    <Button title="この登録カードをまとめて申込に追加" disabled={busy} onPress={()=>addItem({name:selected.name.slice(0,100),cardNumber:selected.card_number??'',grade,condition:'',source:'catalog',productId:null,cardUid:selected.public_uid})}/>
     <Text style={ui.muted}>カード名・型番・版・言語と実物を照合してください。鑑定情報は運営による確認待ちとして扱います。</Text>
     <Button title="このカードで査定内容を確認" disabled={busy} onPress={()=>void run(async()=>{const data=await lendingApi<{assessment:CatalogAssessment}>('/catalog',{body:{action:'assess',cardUid:selected.public_uid,declaredGrade:grade,...(results?.imageRequestId?{imageRequestId:results.imageRequestId}:{})}});setAssessment(data.assessment);setConsent(false)})}/>
    </View>}
@@ -120,7 +120,7 @@ export function CatalogAssessmentScreen({onApplied,active=true}:{onApplied:()=>P
     <Text style={ui.muted}>参考額は融資の確約ではありません。現物検品後に最終条件を提示します。受付期限 {date(assessment.expires_at)}</Text>
     <Field label="借入希望額・円（任意）" value={amount} onChangeText={v=>{setAmount(v);setConsent(false)}} keyboardType="number-pad" maxLength={8} editable={!busy}/>
     <Field label="カードの状態・相談内容（任意）" value={notes} onChangeText={v=>{setNotes(v);setConsent(false)}} multiline maxLength={1000} editable={!busy}/>
-    <ConsentLinks/><View style={ui.row}><Switch value={consent} onValueChange={setConsent} disabled={busy} accessibilityLabel="カードの一致と査定依頼の保存に同意"/><Text style={[ui.body,{flex:1}]}>カードの一致を確認し、申告内容を保存して運営へ査定を依頼します。現物・本人確認と最終条件への同意が必要なことを確認しました。</Text></View>
+    <ConsentLinks/><View style={ui.row}><Switch value={consent} onValueChange={setConsent} disabled={busy} accessibilityLabel="カードの一致と査定依頼の保存に同意"/><Text style={[ui.body,{flex:1}]}>カードがPSA10であることを確認し、申告内容を保存して運営へ査定を依頼します。現物・本人確認と最終条件への同意が必要なことを確認しました。</Text></View>
     <Button title="査定を依頼する" disabled={busy||!consent||!!amount&&(!/^[1-9]\d{0,7}$/.test(amount)||Number(amount)>10000000)} onPress={()=>void run(submit)}/>
    </View>}
    {registered&&<View style={ui.card}><Text style={ui.title}>査定依頼を受け付けました</Text><Text selectable style={ui.amount}>{registered.reference}</Text><Text style={ui.body}>貸付状況から査定の進捗と見積もりを確認できます。</Text><Button title="別のカードを探す" secondary onPress={()=>{setSelected(null);setAmount('');setNotes('');invalidate()}}/></View>}

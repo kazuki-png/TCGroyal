@@ -31,12 +31,12 @@ describe('camera-first lending application',()=>{
   fireEvent.click(screen.getByText('画像をアップロード'));await waitFor(()=>expect(pickImage).toHaveBeenCalledTimes(1));await screen.findByText('画像をアップロード');expect(api).not.toHaveBeenCalled()
   fireEvent.click(screen.getByText('画像をアップロード'));expect(await screen.findByRole('button',{name:'ピカチュウ 132/106 を確認'})).toBeTruthy();expect(api.mock.calls.filter(([path])=>path==='/card-image')).toHaveLength(1)
  })
- it('moves from one photo request to default PSA10 quote, grade change, added list and checkout',async()=>{
+ it('moves from one photo request to a PSA10-only quote, added list and checkout',async()=>{
   responses();render(<Harness/>);fireEvent.click(screen.getByText('撮影して検索'))
-  await screen.findByRole('button',{name:'ピカチュウ 132/106 を確認'});expect(screen.queryByText('撮り直す')).toBeNull();expect(screen.queryByText(/読み取り：/)).toBeNull();expect(screen.queryByText('撮影したカードの候補')).toBeNull();expect(screen.queryByText('このカードを確認')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'ピカチュウ 132/106 を確認'}));expect(screen.getByRole('button',{name:'グレード PSA10'})).toBeTruthy()
+  await screen.findByRole('button',{name:'ピカチュウ 132/106 を確認'});expect(screen.queryByText('撮り直す')).toBeNull();expect(screen.queryByText(/読み取り：/)).toBeNull();expect(screen.queryByText('撮影したカードの候補')).toBeNull();expect(screen.queryByText('このカードを確認')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'ピカチュウ 132/106 を確認'}));expect(screen.getByText('融資対象はPSA10のカードに限ります。')).toBeTruthy()
   await screen.findByText('参考額 100000',{}, {timeout:2500})
-  fireEvent.click(screen.getByRole('button',{name:'グレード PSA10'}));fireEvent.click(screen.getByRole('button',{name:'未鑑定'}))
-  await waitFor(()=>expect(api.mock.calls.some(([,options])=>options.body?.action==='quote_bundle'&&options.body.items[0].grade==='未鑑定')).toBe(true),{timeout:2500})
+  expect(screen.queryByRole('button',{name:'未鑑定'})).toBeNull()
+  await waitFor(()=>expect(api.mock.calls.some(([,options])=>options.body?.action==='quote_bundle'&&options.body.items[0].grade==='PSA10')).toBe(true),{timeout:2500})
   fireEvent.click(screen.getByText('申込に追加'));expect(screen.getByText('ピカチュウを申請に追加しました。')).toBeTruthy();expect(screen.getByText('現在の融資申込カード')).toBeTruthy();expect(screen.queryByText('1種類・1枚')).toBeNull();expect(screen.getByRole('img')).toBeTruthy();expect(screen.getByRole('button',{name:'ピカチュウを申込から削除'}).textContent).toBe('')
   fireEvent.click(screen.getByText('続けて登録'));expect(screen.getByText('撮影して検索')).toBeTruthy();expect(screen.getByText('申込リストを確認')).toBeTruthy()
   fireEvent.click(screen.getByText('申込リストを確認'));expect(screen.getByLabelText('融資希望額（円・任意）')).toBeTruthy();expect(screen.getByText('申請する').hasAttribute('disabled')).toBe(true);expect(screen.queryByText('まとめて申込')).toBeNull()

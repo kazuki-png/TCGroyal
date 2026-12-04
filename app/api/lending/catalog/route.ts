@@ -11,6 +11,7 @@ import {supportCaseError} from '@/lib/lending/support-cases'
 import type {CatalogCard} from '@/lib/lending/catalog-types'
 import type {MarketSnapshot} from '@/lib/lending/types'
 import {searchSnkrdunkCards} from '@/lib/lending/snkrdunk-card-search'
+import {LENDING_GRADE,LENDING_GRADE_ONLY} from '@/lib/lending/grade-policy'
 import {estimateBundle} from '@/lib/lending/bundle-estimate'
 import {discoverCards} from '@/lib/lending/discovery'
 export const runtime='nodejs'
@@ -35,6 +36,7 @@ export async function POST(request:Request){
   // Reference calculation is read-only, like card discovery. Administrative
   // accounts may preview it without gaining access to customer mutations.
   if(input.action==='quote_bundle'){
+   if(input.items.some(item=>item.grade!==LENDING_GRADE))return lendingJson({error:LENDING_GRADE_ONLY},422)
    const [limit,shared]=await timing.measure('limits',()=>Promise.all([
     checkWorkflowRateLimit('lending:bundle-estimate',actor.id,{limit:20,windowMs:60000}),
     checkWorkflowRateLimit('lending:bundle-estimate-global','snkrdunk',{limit:60,windowMs:60000}),
@@ -46,12 +48,16 @@ export async function POST(request:Request){
   if(actor.role!=='customer')return lendingJson({error:'利用者のアカウントで操作してください。'},403)
   const db=createWorkflowClient()
   if(input.action==='submit'){
+   const {data:assessment,error:lookupError}=await db.from('lending_catalog_assessments').select('declared_grade').eq('id',input.assessmentId).eq('user_id',actor.id).maybeSingle()
+   if(lookupError)return lendingJson({error:'査定情報を確認できません。'},503)
+   if(!assessment||assessment.declared_grade!==LENDING_GRADE||!input.psa10Confirmed)return lendingJson({error:LENDING_GRADE_ONLY},422)
    const {data,error}=await db.rpc('lending_catalog_submit',{p_actor:actor.id,p_assessment:input.assessmentId,p_amount:input.requestedAmount===''?null:Number(input.requestedAmount),p_notes:input.notes,p_key:input.key})
    if(error){const message:Record<string,string>={assessment_expired:'参考査定の期限が切れています。カードを選び直してください。',card_changed:'カード情報が更新されました。検索し直して確認してください。',assessment_already_submitted:'この査定依頼は受付済みです。貸付状況を確認してください。'};return lendingJson({error:message[error.message]??supportCaseError(error.message)},409)}
    return lendingJson({case:data})
   }
+  if(input.declaredGrade!==LENDING_GRADE)return lendingJson({error:LENDING_GRADE_ONLY},422)
   const cert=input.certInput?parsePsaCert(input.certInput):null
-  if(input.certInput&&(!cert||input.declaredGrade==='ungraded'))return lendingJson({error:'鑑定番号と鑑定状態を確認してください。未鑑定の場合は番号を空欄にしてください。'},400)
+  if(input.certInput&&!cert)return lendingJson({error:'鑑定番号を確認してください。番号が不明な場合は空欄にできます。'},400)
   let method:'catalog'|'image'='catalog'
   if(input.imageRequestId){
    const {data:image,error}=await db.from('lending_image_searches').select('id').eq('id',input.imageRequestId).eq('user_id',actor.id).eq('status','completed').maybeSingle()
@@ -71,7 +77,7 @@ export async function POST(request:Request){
     try{market=actor.demo&&process.env.LENDING_MARKET_FIXTURE==='true'?{provider:'snkrdunk',productId:mapping.product_id,grade:'PSA10',currency:'JPY',fetchedAt:new Date().toISOString(),floorPriceJpy:1000000,sales:[],coverage:'latest_page_only',dailySalesAverage:null,sourceUrl:`https://snkrdunk.com/apparels/${mapping.product_id}`} satisfies MarketSnapshot:await fetchSnkrdunkSnapshot(mapping.product_id);const quote=calculateIndicativeQuote(card,market as MarketSnapshot);indicative=quote.indicativeAmountJpy;reasons=quote.reasons}
     catch{reasons=['価格を取得できません。査定依頼は受け付け、運営が見積もりをご案内します。']}
    }else reasons=['商品情報を運営が確認して見積もります。']
-  }else reasons=['未鑑定・グレード違いは個別査定です。PSA10の価格は流用しません。']
+  }else reasons=['PSA10の取引情報を確認して個別に見積もります。']
   const {data:assessment,error:saveError}=await db.from('lending_catalog_assessments').insert({user_id:actor.id,card_uid:card.public_uid,card,declared_grade:input.declaredGrade,cert_number:cert,search_method:method,image_request_id:input.imageRequestId??null,indicative_jpy:indicative,reasons,market_snapshot:market}).select('id,card,declared_grade,cert_number,search_method,indicative_jpy,reasons,expires_at').single()
   if(saveError)return lendingJson({error:'査定情報を保存できません。時間をおいて再度お試しください。'},503)
   return lendingJson({assessment})

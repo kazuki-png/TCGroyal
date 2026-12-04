@@ -75,20 +75,24 @@ describe('catalog and image routes',()=>{
   expect(mocks.search).toHaveBeenCalledWith('ピカチュウ','all',1);expect(mocks.extract).not.toHaveBeenCalled();expect(mocks.market).not.toHaveBeenCalled()
  })
  it('requires consent and binds catalog submissions to the authenticated actor',async()=>{
-  const body={action:'submit',assessmentId:id,key:id,requestedAmount:'',consent:true}
+  const body={action:'submit',assessmentId:id,key:id,requestedAmount:'',consent:true,psa10Confirmed:true}
   expect((await catalog(request({...body,consent:false}))).status).toBe(400)
   expect((await catalog(request({...body,userId:id}))).status).toBe(400)
+  from.mockReturnValueOnce(query({declared_grade:'ungraded'}));
+  expect((await catalog(request(body))).status).toBe(422)
+  expect(rpc).not.toHaveBeenCalled()
+  from.mockReturnValueOnce(query({declared_grade:'PSA10'}));
   expect((await catalog(request(body))).status).toBe(200)
   expect(rpc).toHaveBeenCalledWith('lending_catalog_submit',{p_actor:user,p_assessment:id,p_amount:null,p_notes:'',p_key:id})
  })
- it('allows uncertified cards and never uses PSA10 prices for an ungraded declaration',async()=>{
+ it('allows PSA10 without a certificate number',async()=>{
   const card={public_uid:id,name:'カード',category:'pokemon',grade:'PSA10',card_number:'1',buy_price:1000000,buy_price_updated_at:new Date().toISOString()}
-  const cardQuery=query(card),saved=query({id});from.mockReturnValueOnce(cardQuery).mockReturnValueOnce(saved)
-  expect((await catalog(request({action:'assess',cardUid:id,declaredGrade:'ungraded'}))).status).toBe(200)
-  expect(saved.insert).toHaveBeenCalledWith(expect.objectContaining({cert_number:null,indicative_jpy:null,declared_grade:'ungraded'}));expect(mocks.market).not.toHaveBeenCalled()
+  const cardQuery=query(card),saved=query({id});from.mockReturnValueOnce(cardQuery).mockReturnValueOnce(query(null)).mockReturnValueOnce(saved)
+  expect((await catalog(request({action:'assess',cardUid:id,declaredGrade:'PSA10'}))).status).toBe(200)
+  expect(saved.insert).toHaveBeenCalledWith(expect.objectContaining({cert_number:null,indicative_jpy:null,declared_grade:'PSA10'}));expect(mocks.market).not.toHaveBeenCalled()
  })
  it('rejects invalid certificate declarations before writing or calling providers',async()=>{
-  expect((await catalog(request({action:'assess',cardUid:id,declaredGrade:'ungraded',certInput:'167034272'}))).status).toBe(400)
+  expect((await catalog(request({action:'assess',cardUid:id,declaredGrade:'ungraded',certInput:'167034272'}))).status).toBe(422)
   expect(from).not.toHaveBeenCalled()
  })
  it('rejects absent sessions before uploading or submitting',async()=>{

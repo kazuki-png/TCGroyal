@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { LOAN_STATUS_LABELS, type LoanCommand, type WorkflowLoan, type WorkflowState } from '@/lib/lending/workflow-types'
 import { PsaScanner } from './PsaScanner'
 import { LendingReviewPanel } from './LendingReviewPanel'
+import {LENDING_RETURN_NOTICE} from '@/lib/lending/grade-policy'
 import { inspectionInputError } from '@/lib/lending/inspection-input'
 import {CollateralLines} from './CollateralLines'
 
@@ -90,10 +91,11 @@ function LoanActions({ loan, admin, send, busy, allowOffer=true }: { loan: Workf
       {action === 'cancel' && <><p className="text-sm">受領済みのカードは返却待ちになります。</p><label className="block text-sm">キャンセル理由（任意）<textarea name="reason" maxLength={500} className={field}/></label><label className="flex gap-3 text-sm"><input type="checkbox" required/>申込をキャンセルし、預けたカードの返却を依頼します</label></>}
       {action === 'receive' && <>
         <p className="text-sm leading-6 text-zinc-300">現物の到着後、申込内容との照合を行い、受領・検品を完了します。{loan.cert_number?'現物のラベルを読み取り、申込時と同じ鑑定番号を入力してください。':'PSA鑑定番号の入力は不要です。'}</p>
+        <p className="text-sm text-zinc-300">現物のラベルがPSA10であることを確認してください。{LENDING_RETURN_NOTICE}</p>
         {loan.cert_number&&<label className="block text-sm">現物のPSA鑑定番号<input className={field} name="cert" inputMode="numeric" pattern="[0-9]{6,12}" required /></label>}
         {loan.collateral_items?.map(item=><div key={item.id} className="space-y-3 rounded-xl border border-white/10 p-4"><p>{item.name} / 申込 {item.quantity}枚 / {item.grade} / {item.condition}</p>
          {item.certificationNumbers?.map((number,index)=>number&&<p key={index} className="text-sm">{index+1}枚目の申告鑑定番号 {number}</p>)}
-         <label className="block text-sm">{item.name} の現物枚数<input className={field} name={`quantity-${item.id}`} type="number" min={1} max={100} defaultValue={item.quantity} required/></label><label className="flex gap-3 text-sm"><input type="checkbox" name={`checked-${item.id}`} required/>この明細の現物・枚数・状態を照合しました</label></div>)}
+         <label className="block text-sm">{item.name} の現物枚数<input className={field} name={`quantity-${item.id}`} type="number" min={1} max={100} defaultValue={item.quantity} required/></label><label className="flex gap-3 text-sm"><input type="checkbox" name={`checked-${item.id}`} required/>この明細のPSA10ラベル・現物・枚数・状態を照合しました</label></div>)}
         <label className="flex items-start gap-3 text-sm"><input type="checkbox" name="inspected" required className="mt-1" />現物のカード・状態と申込内容を照合しました（鑑定品はラベル・スラブも確認）</label>
         {inputError&&<p role="alert" className="rounded-lg bg-red-950/40 p-3 text-sm text-red-200">{inputError}</p>}
       </>}

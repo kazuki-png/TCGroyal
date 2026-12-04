@@ -8,13 +8,14 @@ vi.mock('../../../mobile/src/screens/ReferenceEstimate',()=>({ReferenceEstimate:
 const api=vi.hoisted(()=>vi.fn());vi.mock('../../../mobile/src/guest-catalog',()=>({guestCatalog:api}));
 import {GuestAssessment} from '../../../mobile/src/screens/GuestAssessment';
 afterEach(cleanup);
-it('lets a guest search, select grade, see an estimate and then choose login',async()=>{
+it('lets a guest search and see a PSA10 estimate and then choose login',async()=>{
  const card={id:'external:123',kind:'external',name:'ピカチュウ',cardNumber:'150/XY-P',productId:'123',cardUid:null,imageUrl:null};
  api.mockImplementation(async body=>body.action==='discover'?{cards:[card]}:{estimate:{amountJpy:body.items[0].grade==='PSA10'?100000:80000}});
  const login=vi.fn();render(<GuestAssessment onLogin={login}/>);
  fireEvent.change(screen.getByLabelText('カード名・型番'),{target:{value:'ピカチュウ'}});fireEvent.click(screen.getByText('検索する'));
  fireEvent.click(await screen.findByLabelText('ピカチュウの参考額を見る'));expect(await screen.findByText('100000')).toBeTruthy();
- fireEvent.click(screen.getByText('PSA9'));expect(await screen.findByText('80000')).toBeTruthy();
+ expect(screen.queryByText('PSA9')).toBeNull();
+ expect(api.mock.calls[1][0].items[0].grade).toBe('PSA10');
  expect(login).not.toHaveBeenCalled();fireEvent.click(screen.getByText('ログイン・会員登録して申し込む'));expect(login).toHaveBeenCalledOnce();
- await waitFor(()=>expect(api).toHaveBeenCalledTimes(3));
+ await waitFor(()=>expect(api).toHaveBeenCalledTimes(2));
 });

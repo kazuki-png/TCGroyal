@@ -1,3 +1,4 @@
+import {LENDING_GRADE,LENDING_GRADE_ONLY,LENDING_RETURN_NOTICE} from '../../../lib/lending/grade-policy';
 import {ConsentLinks} from './ConsentLinks';
 import {useReferenceEstimate} from '../use-reference-estimate';
 import {requestedAmountError} from '../../../lib/lending/requested-amount';
@@ -19,10 +20,11 @@ export function CollateralBasket({items,onChange,onApplied,onBack,onReset,onSubm
  const [busy,setBusy]=useState(false),[consentSignature,setConsentSignature]=useState<string|null>(null),[notesOpen,setNotesOpen]=useState(()=>!!form?.notes),[error,setError]=useState('');
  const lock=useRef(false),retry=useRef<{signature:string;key:string}|null>(null),value=form??localForm;
  const draft={reason:'other' as const,cardName:collateralTitle(items),cardNumber:'',condition:'カード別の状態は明細を参照',requestedAmount:value.requestedAmount,notes:value.notes,items};
- const reference=useReferenceEstimate(items,active);
+ const ineligible=items.some(item=>item.grade!==LENDING_GRADE);
+ const reference=useReferenceEstimate(items,active&&!ineligible);
  const signature=JSON.stringify(draft);
  let validation='';try{buildSupportEstimateMessage(draft)}catch(cause){validation=cause instanceof Error?cause.message:'入力内容を確認してください。'}
- validation=validation||requestedAmountError(value.requestedAmount,reference.estimate);
+ validation=validation||(ineligible?'PSA10以外のカードを申込リストから削除してください。':'')||requestedAmountError(value.requestedAmount,reference.estimate);
  const agreed=consentSignature===signature;
  useAppBack(active&&busy,60,()=>true);
  function change(patch:Partial<ApplicationForm>){if(busy)return;if(onFormChange)onFormChange(patch);else setLocalForm(current=>({...current,...patch}));setConsentSignature(null);setError('')}
@@ -31,7 +33,7 @@ export function CollateralBasket({items,onChange,onApplied,onBack,onReset,onSubm
   lock.current=true;setBusy(true);onBusyChange?.(true);setError('');
   if(retry.current?.signature!==signature)retry.current={signature,key:randomUUID()};
   try{
-   const data=await lendingApi<{case:SupportCase}>('/support-cases',{body:{action:'create',draft,consent:true,key:retry.current.key}});
+   const data=await lendingApi<{case:SupportCase}>('/support-cases',{body:{action:'create',draft,consent:true,psa10Confirmed:true,key:retry.current.key}});
    setReceipt(data.case);onChange([]);onSubmitted?.();
    try{await onApplied()}catch{setError('申請は受付済みです。取引状況を更新して確認してください。')}
   }catch(cause){setError(cause instanceof Error?cause.message:'申請できませんでした。もう一度お試しください。')}
@@ -40,11 +42,12 @@ export function CollateralBasket({items,onChange,onApplied,onBack,onReset,onSubm
  if(receipt)return <View style={{flex:1,padding:16,gap:12}}><Text style={ui.title}>査定依頼を受け付けました</Text><Text selectable style={ui.amount}>{receipt.reference}</Text><Text style={ui.muted}>取引状況で進捗を確認できます。</Text>{!!error&&<Text accessibilityRole="alert" style={ui.error}>{error}</Text>}<Button title="続けて登録" secondary disabled={busy} onPress={onReset}/></View>;
  return <ApplicationSummary reference={reference} items={items} active={active} busy={busy} notice={notice} error={error||draftError} onRemove={id=>{onChange(items.filter(item=>item.id!==id));setConsentSignature(null)}} onUpdate={(id,patch)=>{onChange(items.map(item=>item.id===id?{...item,...patch}:item));setConsentSignature(null)}} onContinue={onBack} onProceed={()=>void submit()} proceedLabel={busy?'申請中…':'申請する'} canProceed={!validation&&agreed} form={<View style={{gap:10,marginTop:6}}>
   <Field label="融資希望額（円・任意）" placeholder="金額を入力" value={value.requestedAmount} onChangeText={requestedAmount=>change({requestedAmount})} keyboardType="number-pad" maxLength={16} editable={!busy&&items.length>0}/>
-  {!!value.requestedAmount&&!!validation&&<Text accessibilityRole="alert" style={ui.error}>{validation}</Text>}
+  {(ineligible||!!value.requestedAmount)&&!!validation&&<Text accessibilityRole="alert" style={ui.error}>{validation}</Text>}
   <Button title={notesOpen?'相談内容を閉じる':value.notes?'相談内容を編集（任意）':'相談内容を追加（任意）'} secondary disabled={busy} onPress={()=>setNotesOpen(!notesOpen)}/>
   {notesOpen&&<Field label="相談内容（任意）" value={value.notes} onChangeText={notes=>change({notes})} multiline maxLength={1000} editable={!busy}/>}
+  <Text style={ui.muted}>{LENDING_GRADE_ONLY}{LENDING_RETURN_NOTICE}</Text>
   <ConsentLinks/>
-  <View style={ui.row}><RoyalSwitch accessibilityLabel="査定依頼の登録に同意する" value={agreed} disabled={busy||!items.length} onValueChange={checked=>setConsentSignature(checked?signature:null)}/><Text style={[ui.body,{flex:1}]}>査定依頼の登録に同意する</Text></View>
+  <View style={ui.row}><RoyalSwitch accessibilityLabel="すべてPSA10であることを確認し、査定依頼の登録に同意する" value={agreed} disabled={busy||!items.length||ineligible} onValueChange={checked=>setConsentSignature(checked?signature:null)}/><Text style={[ui.body,{flex:1}]}>すべてPSA10であることを確認し、査定依頼の登録に同意します</Text></View>
   <Text style={ui.muted}>正式な融資条件は現物確認後に確定します。</Text>
  </View>}/>;
 }

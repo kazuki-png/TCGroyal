@@ -25,9 +25,10 @@ export const supabaseAuth = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY,
 });
 AppState.addEventListener('change', state => { if (state === 'active') supabaseAuth.auth.startAutoRefresh(); else supabaseAuth.auth.stopAutoRefresh(); });
 if (AppState.currentState === 'active') supabaseAuth.auth.startAutoRefresh();
-export async function supabaseBearer() {
+export async function supabaseBearer(expectedUserId?:string) {
   const { data, error } = await supabaseAuth.auth.getSession();
   if (error || !data.session) throw Error('ログインの有効期限が切れました。再度ログインしてください。');
+  if(expectedUserId && data.session.user.id!==expectedUserId)throw Error('別の会員に切り替わりました。再ログインしてください。');
   return data.session.access_token;
 }
 export async function confirmedSupabaseUser() {

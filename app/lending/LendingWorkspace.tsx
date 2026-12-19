@@ -8,6 +8,7 @@ import { PsaScanner } from './PsaScanner'
 import { LendingReviewPanel } from './LendingReviewPanel'
 import {LENDING_RETURN_NOTICE} from '@/lib/lending/grade-policy'
 import { inspectionInputError } from '@/lib/lending/inspection-input'
+import {collateralTitle} from '@/lib/lending/collateral-types'
 import {CollateralLines} from './CollateralLines'
 
 const field = 'mt-2 w-full rounded-xl border border-white/15 bg-[#121b2c] px-3 py-3 text-sm text-white outline-none focus:ring-2 focus:ring-amber-300'
@@ -15,6 +16,7 @@ const button = 'rounded-xl bg-amber-300 px-5 py-3 text-sm font-bold text-[#11182
 const yen = (amount: number) => `¥${amount.toLocaleString('ja-JP')}`
 const date = (value: string | null) => value ? new Date(value).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }) : '—'
 const actionLabels: Record<LoanCommand, string> = {
+  receive_exception:'対象外カードの到着を記録', return_excluded:'対象外カードの着払い返送を記録',
   receive: '受領・検品完了を記録', offer: '最終条件を提示', accept: '条件に同意', fund: '出金を記録', cancel: '申込をキャンセル',
   reject: '申込を見送る', report_repayment: '振込済みを申告', reject_repayment: '入金申告を差し戻す', confirm_repayment: '入金を照合・記録', return: '返却を記録',
   request_extension: '1か月延長の振込を申告', request_additional: '追加借入の相談を申請', extend: '延長質料の入金を確認',
@@ -26,13 +28,13 @@ function LoanActions({ loan, admin, send, busy, allowOffer=true }: { loan: Workf
   const actions: LoanCommand[] = []
   const pending = loan.requests.find(r => r.status === 'pending')
   if (admin) {
-    if (loan.status === 'submitted') actions.push('receive', 'reject')
+    if (loan.status === 'submitted') actions.push('receive','receive_exception','reject')
     if (loan.status === 'received') actions.push(loan.inspected_at ? 'offer' : 'receive', 'reject')
     if (loan.status === 'offered') actions.push('offer', 'reject')
     if (loan.status === 'accepted') actions.push('fund', 'offer', 'reject')
     if (['active','repayment_pending'].includes(loan.status)) actions.push('confirm_repayment')
     if (loan.status === 'repayment_pending') actions.push('reject_repayment')
-    if (loan.status === 'return_pending') actions.push('return')
+    if (loan.status === 'return_pending') actions.push(loan.exception_return&&!loan.exception_return.returnedAt?'return_excluded':'return')
     if (loan.status === 'active' && pending) {
       if (pending.kind === 'extension') actions.push('extend')
       actions.push('reject_request')
@@ -52,7 +54,7 @@ function LoanActions({ loan, admin, send, busy, allowOffer=true }: { loan: Workf
   const action = actions.includes(selected as LoanCommand) ? selected as LoanCommand : actions[0]
   if (!actions.length) return null
   const needsAmount = ['offer','fund','confirm_repayment','extend','request_additional'].includes(action)
-  const needsReference = ['fund','confirm_repayment','return','extend'].includes(action)
+  const needsReference = ['fund','confirm_repayment','return','return_excluded','extend'].includes(action)
   const needsConsent = ['accept','request_extension','request_additional','forfeit'].includes(action)
   const amount = action === 'confirm_repayment' ? loan.payoff_jpy : action === 'extend' ? pending?.amount_jpy ?? 0 : action === 'request_additional' ? 10000 : loan.offered_jpy ?? loan.requested_jpy
 
@@ -66,6 +68,14 @@ function LoanActions({ loan, admin, send, busy, allowOffer=true }: { loan: Workf
     if(['report_repayment','request_extension'].includes(action)){payload.transferDate=values.get('transferDate');payload.transferName=values.get('transferName')}
     if (action === 'offer') {payload.monthlyRateBps = Math.round(Number(values.get('rate')) * 100);if(!loan.cert_number){payload.manualValuationJpy=Number(values.get('valuation'));payload.manualCapJpy=Number(values.get('cap'));payload.reason=values.get('basis')}}
     if (action === 'cancel') payload.reason = String(values.get('reason') ?? '').trim() || '利用者による申込キャンセル'
+    if (action==='return_excluded') payload.cashOnDelivery=values.has('cashOnDelivery')
+    if (action==='receive_exception') {
+      const copies=values.getAll('excludedCopies')
+      if(!copies.length){setInputError('対象外のカードを1枚以上選択してください。');return}
+      payload.excludedCopies=copies
+      payload.inspected=values.has('inspected')
+      payload.collateralInspection=loan.collateral_items?.length?loan.collateral_items.map(item=>({id:item.id,quantity:item.quantity,checked:true})):undefined
+    }
     if (action === 'receive') {
       if (loan.cert_number) payload.certNumber = String(values.get('cert') ?? '').trim()
       payload.inspected = values.has('inspected')
@@ -88,6 +98,18 @@ function LoanActions({ loan, admin, send, busy, allowOffer=true }: { loan: Workf
           {actions.map(value => {const targets:Partial<Record<LoanCommand,string>>={receive:'受領・検品完了',offer:'条件の確認待ち',fund:'契約中',confirm_repayment:'返却待ち',reject_repayment:'契約中',return:'返却済み',reject:'見送り',cancel:loan.received_at||loan.inspected_at?'返却待ち':'キャンセル',forfeit:'質流れ'};return <option key={value} value={value}>{admin&&targets[value]?`${targets[value]}：${actionLabels[value]}`:actionLabels[value]}</option>})}
         </select>
       </label>
+      {action==='receive_exception'&&<div className="space-y-3 rounded-xl border border-amber-300/50 bg-[#0a1220] p-4 text-sm text-white">
+        <p className="font-bold text-amber-200">着払いで返送するカードだけを選択</p>
+        <p>選択しなかったカードは、返送の記録後に再査定します。</p>
+        {(loan.collateral_items?.length?loan.collateral_items:[{id:'single',name:loan.card_name,quantity:1,certificationNumbers:[loan.cert_number]}]).map(item=>
+          Array.from({length:item.quantity},(_,index)=><label key={item.id+':'+index} className="flex items-center gap-3">
+            <input type="checkbox" name="excludedCopies" value={item.id+':'+(index+1)}/>
+            {item.name}（{index+1}枚目）／ {item.certificationNumbers?.[index]||'鑑定番号未登録'}
+          </label>))}
+        <label className="flex items-center gap-3 border-t border-white/20 pt-3"><input type="checkbox" name="inspected" required/>全明細の到着枚数と現物を照合し、対象外の選択と残りのPSA10を確認しました</label>
+        {inputError&&<p role="alert" className="text-red-200">{inputError}</p>}
+      </div>}
+      {action==='return_excluded'&&<label className="flex gap-3 text-sm"><input type="checkbox" required name="cashOnDelivery"/>対象外カードをすべて着払いで返送しました</label>}
       {action === 'cancel' && <><p className="text-sm">受領済みのカードは返却待ちになります。</p><label className="block text-sm">キャンセル理由（任意）<textarea name="reason" maxLength={500} className={field}/></label><label className="flex gap-3 text-sm"><input type="checkbox" required/>申込をキャンセルし、預けたカードの返却を依頼します</label></>}
       {action === 'receive' && <>
         <p className="text-sm leading-6 text-zinc-300">現物の到着後、申込内容との照合を行い、受領・検品を完了します。{loan.cert_number?'現物のラベルを読み取り、申込時と同じ鑑定番号を入力してください。':'PSA鑑定番号の入力は不要です。'}</p>
@@ -104,10 +126,11 @@ function LoanActions({ loan, admin, send, busy, allowOffer=true }: { loan: Workf
       </label>}
       {action === 'offer' && <label className="block text-sm">月利（%）<input name="rate" type="number" min={0} max={2} step={0.01} defaultValue={2} required className={field} /></label>}
       {action==='offer'&&!loan.cert_number&&<><label className="block text-sm">現物確認後のカード評価額（円）<input className={field} name="valuation" type="number" min={1} max={1000000000} required/></label><label className="block text-sm">再査定した融資上限（円）<input className={field} name="cap" type="number" min={100000} max={10000000} step={10000} required/></label><label className="block text-sm">現物の確認内容・評価根拠<textarea className={field} name="basis" maxLength={500} required/></label></>}
-      {needsReference && <label className="block text-sm">{action === 'return' ? '返却追跡番号・店頭受領番号' : '銀行明細・現金受領記録の照合番号'}
+      {needsReference && <label className="block text-sm">{action==='return_excluded'?'着払い返送の追跡番号':action === 'return' ? '返却追跡番号・店頭受領番号' : '銀行明細・現金受領記録の照合番号'}
         <input name="reference" minLength={4} maxLength={120} required className={field} />
       </label>}
       {action==='return'&&!!loan.collateral_items?.length&&<label className="flex gap-3 text-sm"><input type="checkbox" name="allItemsReturned" required/>明細の全カード・全枚数をまとめて返却したことを確認しました</label>}
+      {action==='reject'&&loan.status==='submitted'&&<label className="flex gap-3 text-sm"><input type="checkbox" required/>カードが未到着であることを確認しました。到着済みの場合は先に受領または対象外カードの到着を記録してください。</label>}
       {['reject','reject_repayment'].includes(action) && <label className="block text-sm">理由<input name="reason" maxLength={500} required className={field} /></label>}
       {['confirm_repayment','extend'].includes(action)&&<BankSettlementFields key={action} loan={loan} extension={action==='extend'}/>}
       {['report_repayment','request_extension'].includes(action)&&<div className="space-y-2 text-sm"><p>振込先（ダミー）：{DUMMY_LENDING_BANK.bank} {DUMMY_LENDING_BANK.branch} {DUMMY_LENDING_BANK.accountType} {DUMMY_LENDING_BANK.accountNumber} {DUMMY_LENDING_BANK.accountName}</p><p>この口座へは振り込めません。</p><label className="block">振込日<input name="transferDate" type="date" required className={field}/></label><label className="block">振込名義<input name="transferName" maxLength={100} required className={field}/></label></div>}
@@ -123,9 +146,10 @@ function LoanActions({ loan, admin, send, busy, allowOffer=true }: { loan: Workf
 
 export function LoanCard({ loan, admin, send, busy,allowOffer=true }: { loan: WorkflowLoan; admin: boolean; send: Send; busy: boolean;allowOffer?:boolean }) {
   const terms = loan.terms
+  const title = loan.exception_return?.retained.length ? collateralTitle(loan.exception_return.retained) : loan.card_name
   function downloadTerms() {
     if (!terms) return
-    const content = ['TCG ROYAL 契約条件（ローカル検証用の草案）', `申込ID: ${loan.id}`, `カード: ${loan.card_name}`, loan.cert_number?`PSA鑑定番号: ${loan.cert_number}`:'PSA番号なし・個別見積もり',
+    const content = ['TCG ROYAL 契約条件（ローカル検証用の草案）', `申込ID: ${loan.id}`, `カード: ${title}`, loan.cert_number?`PSA鑑定番号: ${loan.cert_number}`:'PSA番号なし・個別見積もり',
       `元本: ${yen(terms.principalJpy)}`, `月利: ${terms.monthlyRateBps / 100}%`, `期間: ${terms.termMonths}か月（出金日が起算日）`,
       `手数料: ${yen(terms.feesJpy)}`, '期限前返済手数料: 月単位の切り上げ、最低1か月分',
       '返済・延長の手続きがなく期限を経過した場合は質流れの確認対象になります。',
@@ -137,9 +161,15 @@ export function LoanCard({ loan, admin, send, busy,allowOffer=true }: { loan: Wo
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   return <article className="rounded-2xl border border-white/10 bg-[#111b2d] p-5 sm:p-6">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-lg font-bold">{loan.card_name}</h3><span className="rounded-full bg-amber-200/10 px-3 py-1 text-xs font-bold text-amber-200">{LOAN_STATUS_LABELS[loan.status]}</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-lg font-bold">{title}</h3><span className="rounded-full bg-amber-200/10 px-3 py-1 text-xs font-bold text-amber-200">{LOAN_STATUS_LABELS[loan.status]}</span></div>
     <p className="mt-2 text-xs text-zinc-400">{loan.cert_number?`カード番号 ${loan.card_number??''} / PSA鑑定番号 ${loan.cert_number}`:'PSA番号なし・個別見積もり'}</p>
-    <CollateralLines items={loan.collateral_items} inspection={admin?loan.collateral_inspection:undefined}/>
+    {loan.exception_return&&<section className="my-4 space-y-2 rounded-xl border border-amber-300/40 p-4 text-sm text-white">
+      <h4 className="font-bold text-amber-200">{loan.exception_return.returnedAt?'対象外カード・着払い返送済み':'対象外カード・着払い返送待ち'}</h4>
+      {loan.exception_return.excluded.map((item,index)=><p key={index}>{item.name} × {item.quantity}枚　{item.certificationNumbers.filter(Boolean).join('、')}</p>)}
+      {loan.exception_return.returnedAt&&<p>{date(loan.exception_return.returnedAt)}　追跡番号 {loan.exception_return.reference}</p>}
+      {!!loan.exception_return.retained.length&&<p>以下のカードのみ再査定・融資の対象です。</p>}
+    </section>}
+    <CollateralLines items={loan.exception_return?.retained??loan.collateral_items} inspection={admin&&!loan.exception_return?loan.collateral_inspection:undefined}/>
     {admin && loan.status==='received' && <p className="mt-3 text-sm text-zinc-300">{loan.inspected_at?`受領・検品完了：${date(loan.inspected_at)}`:'検品を完了してください（旧受領記録）'}</p>}
     <p className="mt-5 text-xs text-zinc-400">{loan.status === 'active' || loan.status === 'repayment_pending' ? '借入元本' : '申込希望額'}</p>
     <p className="mt-1 text-3xl font-bold tracking-tight">{yen(['active','repayment_pending'].includes(loan.status) ? loan.principal_jpy : loan.requested_jpy)}</p>

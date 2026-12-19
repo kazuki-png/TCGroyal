@@ -15,11 +15,12 @@ export async function POST(request:Request){
  const timing=requestTiming()
  const actor=await timing.measure('auth',()=>lendingAccess(request,'lending:card-image',6));if(actor instanceof Response)return actor
  if(!process.env.OPENAI_API_KEY?.trim())return lendingJson({error:'画像検索は準備中です。カード名・型番で検索するか、個別見積もりをご利用ください。'},503)
- let image:Buffer,key:string,discovery=false
+ let image:Buffer,key:string,discovery=false,fast=false
  try{
   const raw=await boundedBody(request,3*1024*1024+65536)
   const form=await new Response(new Uint8Array(raw),{headers:{'Content-Type':request.headers.get('content-type')??''}}).formData()
   key=z.uuid().parse(form.get('key'))
+  fast=form.get('fast')==='true'
   discovery=form.get('format')==='discovery'
   if(form.get('consent')!=='true')throw Error('consent')
   const file=form.get('file');if(!(file instanceof File)||!file.size||file.size>3*1024*1024)throw Error('file')
@@ -44,7 +45,7 @@ export async function POST(request:Request){
   const usageSaved=await db.from('lending_image_searches').update({model,input_tokens:usage.inputTokens,output_tokens:usage.outputTokens}).eq('id',key).eq('user_id',actor.id)
   if(usageSaved.error)throw Error('usage_save')
   const query=imageSearchQuery(hints)
-  const matches=await timing.measure('search',async()=>discovery?await discoverImageCards(hints,async()=>(await checkWorkflowRateLimit('lending:snkrdunk-search',actor.id,{limit:6,windowMs:60000})).allowed,cards=>timing.measure('visual',()=>rankCardImages(image,cards,extra=>{usage.inputTokens+=extra.inputTokens;usage.outputTokens+=extra.outputTokens}))):query?await searchCatalog(query,hints.category??'all'):{cards:[],total:0,page:1})
+  const matches=await timing.measure('search',async()=>discovery?await discoverImageCards(hints,async()=>(await checkWorkflowRateLimit('lending:snkrdunk-search',actor.id,{limit:6,windowMs:60000})).allowed,cards=>timing.measure('visual',()=>rankCardImages(image,cards,extra=>{usage.inputTokens+=extra.inputTokens;usage.outputTokens+=extra.outputTokens})),fast):query?await searchCatalog(query,hints.category??'all'):{cards:[],total:0,page:1})
   const result={...matches,hints,imageRequestId:key}
   const saved=await db.from('lending_image_searches').update({status:'completed',result,model,input_tokens:usage.inputTokens,output_tokens:usage.outputTokens}).eq('id',key).eq('user_id',actor.id)
   if(saved.error)throw Error('save')

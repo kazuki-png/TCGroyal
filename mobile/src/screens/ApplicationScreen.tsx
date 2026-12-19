@@ -3,6 +3,7 @@ import {ActivityIndicator,Image,Keyboard,Pressable,ScrollView,Text,View} from 'r
 import {randomUUID} from 'expo-crypto';
 import type {DiscoveryCard,DiscoverySearch,ImageDiscoverySearch} from '../../../lib/lending/discovery-types';
 import type {CollateralItem} from '../../../lib/lending/collateral-types';
+import {rankImageCandidates} from '../../../lib/lending/image-candidates';
 import {collateralQuantity} from '../../../lib/lending/collateral-types';
 import {lendingApi} from '../api';
 import {appendImageFile} from '../image-upload';
@@ -20,13 +21,18 @@ import {selectCardImage} from '../select-card-image';
 
 type Route='camera'|'manual'|'results'|'added';
 const noop=()=>{};
-export function ApplicationScreen({active,items,onChange,onApplied,ready,error:draftError,onNavigate=noop,onCameraModeChange=noop,onCloseCamera=noop,basketRequest=0,form,onFormChange,onBusyChange}:{active:boolean;items:CollateralItem[];onChange:(items:CollateralItem[])=>void;onApplied:()=>Promise<void>;ready:boolean;error:string;onNavigate?:()=>void;onCameraModeChange?:(fullscreen:boolean)=>void;onCloseCamera?:()=>void;basketRequest?:number;form?:ApplicationForm;onFormChange?:(patch:Partial<ApplicationForm>)=>void;onBusyChange?:(busy:boolean)=>void}){
- const [route,setRoute]=useState<Route>('camera'),[selected,setSelected]=useState<{card:DiscoveryCard;id:string}|null>(null);
- const [query,setQuery]=useState(''),[results,setResults]=useState<DiscoverySearch|null>(null);
+export function ApplicationScreen({guestCard,consumeGuestCard,active,items,onChange,onApplied,ready,error:draftError,onNavigate=noop,onCameraModeChange=noop,onCloseCamera=noop,basketRequest=0,form,onFormChange,onBusyChange}:{guestCard?:DiscoveryCard|null;consumeGuestCard?:()=>void;active:boolean;items:CollateralItem[];onChange:(items:CollateralItem[])=>void;onApplied:()=>Promise<void>;ready:boolean;error:string;onNavigate?:()=>void;onCameraModeChange?:(fullscreen:boolean)=>void;onCloseCamera?:()=>void;basketRequest?:number;form?:ApplicationForm;onFormChange?:(patch:Partial<ApplicationForm>)=>void;onBusyChange?:(busy:boolean)=>void}){
+ const [route,setRoute]=useState<Route>(guestCard?'manual':'camera'),[selected,setSelected]=useState<{card:DiscoveryCard;id:string}|null>(()=>guestCard?{card:guestCard,id:randomUUID()}:null);
+ const [query,setQuery]=useState(guestCard?.name.slice(0,100)??''),[results,setResults]=useState<DiscoverySearch|null>(null);
  const [quantity,setQuantity]=useState('1'),[condition,setCondition]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[manual,setManual]=useState('');
+ const [pendingImage,setPendingImage]=useState<string|null>(null);
+ const imageConsent=useRef(false);
+ // The authenticated screen mounts once per account. Consume the guest selection only once.
+ useEffect(()=>{if(guestCard)consumeGuestCard?.()},[guestCard,consumeGuestCard]);
+ useAppBack(active&&!!pendingImage,50,()=>{setPendingImage(null);return true});
  const [photo,setPhoto]=useState<string|null>(null);
- const [origin,setOrigin]=useState<'manual'|'results'>('results');
+ const [origin,setOrigin]=useState<'manual'|'results'>(guestCard?'manual':'results');
  const [picking,setPicking]=useState(false),pickerLock=useRef(false),visible=useRef(active);
  const scroll=useRef<ComponentRef<typeof ScrollView>>(null);
  const generation=useRef(0),mounted=useRef(true),controller=useRef<AbortController|null>(null),imageRequest=useRef<{uri:string;key:string}|null>(null);
@@ -39,7 +45,7 @@ export function ApplicationScreen({active,items,onChange,onApplied,ready,error:d
  useAppBack(active&&(!!selected||route!=='camera'),25,()=>{cancel();if(selected)setSelected(null);else cameraRoute();return true});
 
  const lastBasketRequest=useRef(basketRequest);
- useEffect(()=>{if(basketRequest!==lastBasketRequest.current){lastBasketRequest.current=basketRequest;cancel();setSelected(null);setRoute('added');setNotice('')}},[basketRequest,cancel]);
+ useEffect(()=>{if(basketRequest!==lastBasketRequest.current){lastBasketRequest.current=basketRequest;cancel();setSelected(null);setPendingImage(null);setRoute('added');setNotice('')}},[basketRequest,cancel]);
 
  const line=useMemo<CollateralItem|null>(()=>selected&&/^\d+$/.test(quantity)&&Number(quantity)>0?{id:selected.id,name:selected.card.name.slice(0,100),cardNumber:selected.card.cardNumber,quantity:Number(quantity),grade:LENDING_GRADE,condition,source:selected.card.kind==='external'?'snkrdunk':'catalog',productId:selected.card.productId,cardUid:selected.card.cardUid,imageUrl:selected.card.imageUrl}:null,[selected,quantity,condition]);
  const reference=useReferenceEstimate(line?[line]:[],active&&!!selected);
@@ -68,15 +74,27 @@ export function ApplicationScreen({active,items,onChange,onApplied,ready,error:d
  }
  function choose(card:DiscoveryCard){Keyboard.dismiss();cancel();setOrigin(route==='manual'?'manual':'results');setSelected({card,id:randomUUID()});setQuantity('1');setCondition('');setError('');setNotice('')}
  async function imageSearch(uri:string,retry=false){
+  if(!imageConsent.current){setPendingImage(uri);return}
   cancel();Keyboard.dismiss();const attempt=++generation.current,abort=new AbortController();controller.current=abort;
   if(!retry||imageRequest.current?.uri!==uri)imageRequest.current={uri,key:randomUUID()};
   setPhoto(uri);setRoute('results');setSelected(null);setResults(null);setBusy(true);setError('');setNotice('');
   const timer=setTimeout(()=>abort.abort(),85000);
   try{
-   const form=new FormData();await appendImageFile(form,uri);form.append('key',imageRequest.current!.key);form.append('consent','true');form.append('format','discovery');
+   const form=new FormData();await appendImageFile(form,uri);form.append('key',imageRequest.current!.key);form.append('consent',String(imageConsent.current));form.append('format','discovery');form.append('fast','true');
    const value=await lendingApi<ImageDiscoverySearch>('/card-image',{body:form,signal:abort.signal});
    if(!mounted.current||attempt!==generation.current)return;
    setResults(value);setQuery(value.searchQuery??value.hints?.cardNumber??value.hints?.name??'');setNotice(value.message??'');
+   // The confirmed number stays at the top. Only fetch additional text matches.
+   if(value.supplement && value.hints.name){
+    setBusy(false);
+    try{
+     const extra=await lendingApi<DiscoverySearch>('/catalog',{body:{action:'discover',query:value.hints.name,category:value.hints.category??'all',page:1},signal:abort.signal});
+     if(mounted.current&&attempt===generation.current&&!abort.signal.aborted){
+      const related=rankImageCandidates(extra.cards.filter(card=>!value.cards.some(hit=>hit.id===card.id)),value.hints,true);
+      setResults({...value,cards:[...value.cards,...related].slice(0,3)});
+     }
+    }catch{/* Keep the exact match available when supplementary search is unavailable. */}
+   }
   }catch(cause){if(mounted.current&&attempt===generation.current)setError(cause instanceof Error?cause.message:'画像を読み取れませんでした。')}
   finally{clearTimeout(timer);if(mounted.current&&attempt===generation.current)setBusy(false)}
  }
@@ -87,6 +105,14 @@ export function ApplicationScreen({active,items,onChange,onApplied,ready,error:d
   cancel();setSelected(null);setRoute('added');setNotice(item.name+'を申請に追加しました。');setError('');
  }
  if(!ready)return <ActivityIndicator accessibilityLabel="申込下書きを復元中" color={colors.gold}/>;
+ if(pendingImage)return <ScrollView contentContainerStyle={{padding:20,gap:16}}>
+  <Image source={{uri:pendingImage}} resizeMode="contain" style={{height:250,width:'100%'}} alt="送信する写真"/>
+  <Text style={ui.title}>画像検索を利用しますか？</Text>
+  <Text style={ui.body}>カードの特定のため、今回と以降の検索画像をOpenAIへ送ります。本人確認書類や個人情報が写っていないことをご確認ください。</Text>
+  <Button title="同意して画像を検索" onPress={()=>{imageConsent.current=true;setPendingImage(null);void imageSearch(pendingImage)}}/>
+  <Button title="写真を選び直す" secondary onPress={()=>setPendingImage(null)}/>
+  <Button title="送信せず手動で検索" secondary onPress={()=>{setPendingImage(null);manualRoute()}}/>
+ </ScrollView>;
  if(route==='camera'&&!selected)return active?<CardCapture onCapture={uri=>void imageSearch(uri)} onManual={manualRoute} onClose={onCloseCamera} error={draftError}/>:null;
  if(route==='added'&&!selected)return <CollateralBasket key={basketRequest} notice={notice} error={draftError} active={active} items={items} form={form} onFormChange={onFormChange} onBusyChange={onBusyChange} onChange={onChange} onApplied={onApplied} onBack={cameraRoute} onReset={()=>{onChange([]);cameraRoute()}}/>;
  const showCandidates=!selected&&(route==='results'||route==='manual');

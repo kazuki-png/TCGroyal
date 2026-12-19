@@ -6,7 +6,7 @@ import type {DiscoveryCard,ImageDiscoverySearch} from './discovery-types'
 
 type VisualRank=(cards:DiscoveryCard[])=>Promise<DiscoveryCard[]>
 // One extraction, at most four progressively broader queries, one optional visual comparison.
-export async function discoverImageCards(hints:ImageDiscoverySearch['hints'],allowExternal:()=>Promise<boolean>,visualRank?:VisualRank):Promise<ImageDiscoverySearch>{
+export async function discoverImageCards(hints:ImageDiscoverySearch['hints'],allowExternal:()=>Promise<boolean>,visualRank?:VisualRank,fast=false):Promise<ImageDiscoverySearch>{
  const steps=imageSearchPlan(hints),pool:DiscoveryCard[]=[],deadline=Date.now()+20000
  let partial=false,searchQuery=steps[0]?.query??'',broad=false
  for(const {query,tier} of steps){
@@ -21,6 +21,10 @@ export async function discoverImageCards(hints:ImageDiscoverySearch['hints'],all
    const strong=ranked.filter(card=>tier===1?card.imageMatch?.matchedOn.includes('number'):tier===2?card.imageMatch?.matchedOn.includes('specific'):true)
    // A shared level/HP is not a unique identity, even if the era is unknown.
    // Continue to the next search and compare illustrations before stopping.
+   if(fast&&tier===1&&strong.length>0){
+    const exact=rankImageCandidates(pool,hints).filter(card=>card.imageMatch?.matchedOn.includes('number'))
+    if(exact.length)return {cards:exact,page:1,hasMore:false,partial,hints,searchQuery,visualSort:'not_needed',supplement:exact.length<3&&!!hints.name}
+   }
    if(strong.length>=3&&tier!==2)break
   }catch{partial=true}
  }

@@ -8,7 +8,7 @@ const intake=[
  ['追加情報待ち','写真・情報の提出・取消','提出確認・査定再開','information_required'],
  ['概算見積もり・発送同意待ち','評価額と融資可能額を確認・同意・辞退','概算修正・再提示・有効期限管理','見積もり提示 offered（相談）'],
  ['カード発送待ち','送付先確認・発送情報登録・発送前取消','発送案内・未発送への連絡','追加予定：現行 submitted に含まれる'],
- ['カード到着待ち','配送確認・問い合わせ','受領・検品完了の登録、配送事故の確認','到着待ち submitted'],
+ ['カード到着待ち','配送確認・問い合わせ','受領・検品完了、対象外カードの到着記録、配送事故の確認','到着待ち submitted'],
  ['受領・検品完了','質問への回答・キャンセルと返却依頼','枚数・状態・鑑定情報の確認、正式査定','received（受領・検品を一括記録）'],
  ['正式条件の同意待ち','融資額・質料・期限・規約の確認と同意、辞退','正式条件の提示・修正・再同意依頼','条件の確認待ち offered（契約）'],
  ['融資振込待ち','振込予定確認・問い合わせ','本人確認・口座・同意の確認、振込実行と結果登録','出金待ち accepted'],
@@ -32,6 +32,13 @@ export default function LendingManual(){return <article className="mx-auto max-w
  <nav aria-label="マニュアルの目次" className="flex flex-wrap gap-4 text-sm text-emerald-800">{[['flow','全体フロー'],['actions','ステータス別の操作'],['rules','返済・延長ルール'],['operation','運用上の注意']].map(([id,label])=><a key={id} href={'#'+id} className="underline">{label}</a>)}</nav>
  <section id="flow" className="scroll-mt-6 space-y-4"><h2 className="text-xl font-bold">全体フロー</h2><p className="text-sm">案件全体と、返済・延長などの手続き状況を分けます。延長中も同じ案件を維持し、「契約中・延長入金確認待ち」と表示します。</p>
  <LendingStatusFlow/>
+ <aside className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-slate-900">
+ <h3 className="font-bold">PSA10以外が届いた場合</h3>
+ <ol className="mt-2 list-decimal space-y-1 pl-5">
+ <li>全明細と枚数を照合し、「対象外カードの到着を記録」で返送するカードだけを選択します。同じカードが複数ある場合は、鑑定番号と何枚目かを確認します。</li>
+ <li>返却待ちの対象外カードを着払いで返送し、「対象外カードの着払い返送を記録」で追跡番号を登録します。</li>
+ <li>全数返送なら返却済みで終了します。残りがあれば受領・検品完了に戻り、残ったPSA10だけを再査定して正式条件を提示します。</li>
+ </ol></aside>
  <p className="rounded-lg bg-slate-100 p-3 text-sm">取消・見送り：カードを受領していなければ終了。預かっている場合は、現物査定済みかどうかにかかわらず返却工程へ進めます。受領・検品完了後のキャンセルは返却対象です。</p></section>
  <section id="actions" className="scroll-mt-6 space-y-4"><h2 className="text-xl font-bold">ステータス別の操作</h2><Actions rows={intake}/><Actions rows={payments}/></section>
  <section id="rules" className="scroll-mt-6 space-y-3"><h2 className="text-xl font-bold">返済・延長ルール</h2><ul className="list-disc space-y-2 pl-5 text-sm leading-7"><li>当初の期限は融資実行日から3か月。日本時間の満期日23:59を基準に扱います。</li><li>期限前の全額返済は可能。月単位で計算し最低1か月分。期限前は「期限前返済手数料」、満期日の返済・延長分は「質料」と表示します。</li><li>延長は未払いの経過期間分の質料を支払い、1か月ずつ。元金返済は不要、原則回数無制限、自動延長なし。</li><li>延長には満期日23:59までの申告と着金が必要です。振込予約だけでは成立しません。期限内の申告・着金が確認できれば、管理者の確認が翌日以降でも処理できます。</li><li>支払済み期間の質料は二重請求しません。金額はサーバーの計算結果で確認します。</li><li>満期3日前・前日にプッシュ通知とメールで案内します。延長後は新しい期限を基準にします。</li></ul></section>

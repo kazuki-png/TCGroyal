@@ -14,6 +14,22 @@ async function json(path:string){
  if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))throw Error('market_unavailable')
  return response.json()
 }
+// Waiting callers share the same product promise, without exceeding two reads.
+let running=0
+const waiters:Array<()=>void>=[]
+async function withMarketSlot<T>(read:()=>Promise<T>){
+ if(running<2)running++
+ else await new Promise<void>((resolve,reject)=>{
+  const start=()=>{clearTimeout(timer);resolve()}
+  const timer=setTimeout(()=>{
+   const index=waiters.indexOf(start)
+   if(index>=0)waiters.splice(index,1)
+   reject(Error('market_busy'))
+  },8000)
+  waiters.push(start)
+ })
+ try{return await read()}finally{const next=waiters.shift();if(next)next();else running--}
+}
 async function snapshot(productId:string,grade:NonNullable<ReturnType<typeof marketGrade>>):Promise<Snapshot>{
  if(!/^[1-9]\d{0,8}$/.test(productId))throw Error('invalid_product')
  const now=Date.now()
@@ -21,8 +37,8 @@ async function snapshot(productId:string,grade:NonNullable<ReturnType<typeof mar
  const key=productId+':'+grade.key
  const saved=cache.get(key);if(saved)return saved
  const active=pending.get(key);if(active)return active
- if(pending.size>=2)throw Error('market_busy')
- const work=(async()=>{
+ if(pending.size>=24)throw Error('market_busy')
+ const work=withMarketSlot(async()=>{
   // Fixed, observed Web API, not a contracted partner API. One bounded history
   // sample per grade category, no crawling, pagination loops or retries.
   const card=await getSnkrdunkCard(productId)
@@ -45,7 +61,7 @@ async function snapshot(productId:string,grade:NonNullable<ReturnType<typeof mar
   const result={name:card.name,cardNumber:card.cardNumber,market}
   if(cache.size>=60)cache.delete(cache.keys().next().value!)
   cache.set(key,result);return result
- })()
+ })
  pending.set(key,work)
  try{return await work}finally{pending.delete(key)}
 }
@@ -60,6 +76,7 @@ export async function estimateBundle(items:CollateralItem[]):Promise<BundleEstim
   if(Date.now()-started>20000)break
   await Promise.all(entries.slice(i,i+2).map(async([key,{id,grade}])=>{try{snapshots.set(key,await snapshot(id,grade))}catch{snapshots.set(key,null)}}))
  }
+ const temporarilyUnavailable=entries.some(([key])=>!snapshots.get(key))
  let expiresAt=Date.now()+300000
  for(const item of items){
   const line:BundleEstimate['lines'][number]={id:item.id,name:item.name,quantity:item.quantity,valuationJpy:null,amountJpy:null,score:null,ltvPercent:null,reason:'登録カード・手入力カードは、サポートが商品対応を確認して個別査定します。'}
@@ -79,6 +96,6 @@ export async function estimateBundle(items:CollateralItem[]):Promise<BundleEstim
  }
  const all=lines.every(line=>line.amountJpy!==null),total=lines.reduce((sum,line)=>sum+(line.amountJpy??0),0)
  const amountJpy=all?Math.min(total,10000000):null
- return {ruleVersion:'three-month-average-preview-v3',calculatedAt:new Date().toISOString(),expiresAt:new Date(expiresAt).toISOString(),status:amountJpy===null?'manual':'reference',amountJpy,valuationJpy:all?lines.reduce((sum,line)=>sum+(line.valuationJpy??0),0):null,lines,
+ return {...(temporarilyUnavailable?{temporarilyUnavailable:true}:{}),ruleVersion:'three-month-average-preview-v3',calculatedAt:new Date().toISOString(),expiresAt:new Date(expiresAt).toISOString(),status:amountJpy===null?'manual':'reference',amountJpy,valuationJpy:all?lines.reduce((sum,line)=>sum+(line.valuationJpy??0),0):null,lines,
   reason:!all?'直近3か月の同じ鑑定状態の取引履歴がないカードや、データを取得できなかったカードは個別相談となります。算出済みの金額はカード別に表示します。':'直近3か月の確認済み取引の平均を評価額とし、取引件数に応じた30〜50%で計算しています。参考額は融資承認ではありません。合計上限は1,000万円、正式な条件は現物確認後に確定します。'}
 }

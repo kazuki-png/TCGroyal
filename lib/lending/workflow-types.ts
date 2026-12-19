@@ -4,10 +4,15 @@ export const LOAN_STATUS_LABELS = {
   returned: '返却済み', forfeited: '質流れ', rejected: '見送り', cancelled: 'キャンセル',
 } as const
 export type LoanStatus = keyof typeof LOAN_STATUS_LABELS
-export type LoanCommand = 'receive' | 'offer' | 'accept' | 'fund' | 'cancel' | 'reject'
+export type LoanCommand = 'receive_exception' | 'return_excluded' | 'receive' | 'offer' | 'accept' | 'fund' | 'cancel' | 'reject'
   | 'report_repayment' | 'reject_repayment' | 'confirm_repayment' | 'return' | 'request_extension'
   | 'request_additional' | 'extend' | 'reject_request' | 'forfeit'
 export interface WorkflowLoan {
+  exception_return?:{
+    retained:import('./collateral-types').CollateralItem[];
+    excluded:{name:string;quantity:number;certificationNumbers:string[]}[];
+    reference?:string;returnedAt?:string;cashOnDelivery?:boolean;
+  }|null;
   received_at?: string | null; inspected_at?: string | null;
   collateral_items?:import('./collateral-types').CollateralItem[];
   collateral_inspection?:import('./collateral-types').CollateralInspection[];

@@ -31,6 +31,13 @@ describe('Preview test sessions',()=>{
   expect(readPreviewActor(req(session.token),1000001)?.role).toBe('customer')
   expect(readPreviewActor(req(issuePreviewSession(adminCode,1000000)!.token),1000001)?.role).toBe('admin')
  })
+ it('ignores stale fixture cookies on the mobile host but accepts explicit sessions',()=>{
+  const {cookieName,token}=issuePreviewSession(customerCode,1000000)!
+  const url='https://tcg-royal-mobile-preview-collectorsrepublic.vercel.app/api/lending/workflow'
+  const cookie=cookieName+'='+token
+  expect(readPreviewActor(new Request(url,{headers:{cookie}}),1000001)).toBeNull()
+  expect(readPreviewActor(new Request(url,{headers:{cookie,authorization:'Bearer '+token}}),1000001)?.role).toBe('customer')
+ })
  it('rejects invalid codes, tampering, expired sessions and unsigned role headers',()=>{
   expect(issuePreviewSession('not-the-right-code')).toBeNull()
   const session=issuePreviewSession(customerCode,1000000)!

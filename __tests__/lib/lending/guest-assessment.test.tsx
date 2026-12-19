@@ -1,10 +1,10 @@
+import type {ReactNode} from 'react';
 import {afterEach,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 vi.mock('../../../mobile/node_modules/react/index.js',()=>vi.importActual('react'));
-vi.mock('../../../mobile/node_modules/react-native/index.js',()=>({View:({children}:any)=><div>{children}</div>,Text:({children}:any)=><span>{children}</span>,Image:()=>null,ActivityIndicator:()=>null,Pressable:({children,onPress,accessibilityLabel}:any)=><button aria-label={accessibilityLabel} onClick={onPress}>{children}</button>}));
-vi.mock('../../../mobile/src/ui',()=>({ui:{},Field:({label,value,onChangeText}:any)=><input aria-label={label} value={value} onChange={e=>onChangeText(e.target.value)}/>,Button:({title,onPress,disabled}:any)=><button onClick={onPress} disabled={disabled}>{title}</button>}));
-vi.mock('../../../mobile/src/screens/CardGradeSelect',()=>({CardGradeSelect:({onChange}:any)=><button onClick={()=>onChange('PSA9')}>PSA9</button>}));
-vi.mock('../../../mobile/src/screens/ReferenceEstimate',()=>({ReferenceEstimate:({estimate}:any)=><span>{estimate?.amountJpy}</span>}));
+vi.mock('../../../mobile/node_modules/react-native/index.js',()=>({View:({children}:{children:ReactNode})=><div>{children}</div>,Text:({children}:{children:ReactNode})=><span>{children}</span>,Image:()=>null,ActivityIndicator:()=>null,Pressable:({children,onPress,accessibilityLabel}:{children:ReactNode;onPress:()=>void;accessibilityLabel:string})=><button aria-label={accessibilityLabel} onClick={onPress}>{children}</button>}));
+vi.mock('../../../mobile/src/ui',()=>({ui:{},Field:({label,value,onChangeText}:{label:string;value:string;onChangeText:(value:string)=>void})=><input aria-label={label} value={value} onChange={e=>onChangeText(e.target.value)}/>,Button:({title,onPress,disabled}:{title:string;onPress:()=>void;disabled?:boolean})=><button onClick={onPress} disabled={disabled}>{title}</button>}));
+vi.mock('../../../mobile/src/screens/ReferenceEstimate',()=>({ReferenceEstimate:({estimate}:{estimate?:{amountJpy:number}})=><span>{estimate?.amountJpy}</span>}));
 const api=vi.hoisted(()=>vi.fn());vi.mock('../../../mobile/src/guest-catalog',()=>({guestCatalog:api}));
 import {GuestAssessment} from '../../../mobile/src/screens/GuestAssessment';
 afterEach(cleanup);
@@ -16,6 +16,8 @@ it('lets a guest search and see a PSA10 estimate and then choose login',async()=
  fireEvent.click(await screen.findByLabelText('ピカチュウの参考額を見る'));expect(await screen.findByText('100000')).toBeTruthy();
  expect(screen.queryByText('PSA9')).toBeNull();
  expect(api.mock.calls[1][0].items[0].grade).toBe('PSA10');
- expect(login).not.toHaveBeenCalled();fireEvent.click(screen.getByText('ログイン・会員登録して申し込む'));expect(login).toHaveBeenCalledOnce();
+ expect(login).not.toHaveBeenCalled();fireEvent.click(screen.getByText('ログイン・会員登録して申し込む'));expect(login).toHaveBeenCalledWith(card);
+ fireEvent.click(screen.getByText('検索結果に戻る'));
+ expect(screen.getByLabelText('ピカチュウの参考額を見る')).toBeTruthy();
  await waitFor(()=>expect(api).toHaveBeenCalledTimes(2));
 });

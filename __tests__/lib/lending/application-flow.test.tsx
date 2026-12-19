@@ -25,14 +25,30 @@ function Harness({onCameraModeChange}:{onCameraModeChange?:(value:boolean)=>void
 afterEach(()=>{cleanup();vi.resetAllMocks()})
 function responses(){api.mockImplementation(async(path,options)=>path==='/card-image'?{cards:[card],hints:{name:card.name,cardNumber:card.cardNumber},page:1,hasMore:false,partial:false}:options.body.action==='quote_bundle'?{estimate:{amountJpy:options.body.items.every((item:CollateralItem)=>item.grade==='PSA10')?100000:null,calculatedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+300000).toISOString(),reason:'個別査定が必要です。',lines:options.body.items.map((item:CollateralItem)=>({id:item.id,name:item.name,quantity:item.quantity,amountJpy:item.grade==='PSA10'?100000:null,reason:'確認が必要です。'}))}}:{cards:[card],page:1,hasMore:false,partial:false})}
 describe('camera-first lending application',()=>{
+ it('opens the selected guest card after sign-in and refreshes its price without another discovery',async()=>{
+  responses();const consume=vi.fn()
+  render(<ApplicationScreen active ready guestCard={{...card,kind:'external'}} consumeGuestCard={consume} items={[]} error="" onChange={vi.fn()} onApplied={async()=>{}}/>)
+  expect(screen.queryByText('撮影して検索')).toBeNull()
+  expect(consume).toHaveBeenCalledOnce()
+  expect(await screen.findByText('参考額 100000',{}, {timeout:3000})).toBeTruthy()
+  expect(api).toHaveBeenCalledTimes(1)
+  expect(api.mock.calls[0][1].body.action).toBe('quote_bundle')
+ })
  it('leaves full-screen mode when opening search or the empty basket',()=>{const mode=vi.fn();render(<Harness onCameraModeChange={mode}/>);expect(mode).toHaveBeenLastCalledWith(true);fireEvent.click(screen.getByText('申込リストを確認'));expect(mode).toHaveBeenLastCalledWith(false);expect(screen.getByText('カードがまだ追加されていません。')).toBeTruthy();fireEvent.click(screen.getByText('続けて登録'));expect(mode).toHaveBeenLastCalledWith(true);fireEvent.click(screen.getByText('手動で検索'));expect(mode).toHaveBeenLastCalledWith(false)})
  it('uploads an existing image from manual search and does nothing when selection is cancelled',async()=>{
   responses();pickImage.mockResolvedValueOnce({canceled:true,assets:null}).mockResolvedValueOnce({canceled:false,assets:[{uri:'file:///existing-card.jpg'}]});render(<Harness/>);fireEvent.click(screen.getByText('手動で検索'))
   fireEvent.click(screen.getByText('画像をアップロード'));await waitFor(()=>expect(pickImage).toHaveBeenCalledTimes(1));await screen.findByText('画像をアップロード');expect(api).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByText('画像をアップロード'));expect(await screen.findByRole('button',{name:'ピカチュウ 132/106 を確認'})).toBeTruthy();expect(api.mock.calls.filter(([path])=>path==='/card-image')).toHaveLength(1)
+  fireEvent.click(screen.getByText('画像をアップロード'));fireEvent.click(await screen.findByText('同意して画像を検索'));expect(await screen.findByRole('button',{name:'ピカチュウ 132/106 を確認'})).toBeTruthy();expect(api.mock.calls.filter(([path])=>path==='/card-image')).toHaveLength(1)
+ })
+ it('keeps the image on device if the user switches to manual search without consent',async()=>{
+  responses();render(<Harness/>);fireEvent.click(screen.getByText('撮影して検索'))
+  fireEvent.click(await screen.findByText('送信せず手動で検索'))
+  expect(screen.getByLabelText('カード名・型番で検索')).toBeTruthy()
+  expect(api).not.toHaveBeenCalled()
  })
  it('moves from one photo request to a PSA10-only quote, added list and checkout',async()=>{
   responses();render(<Harness/>);fireEvent.click(screen.getByText('撮影して検索'))
+  expect(api).not.toHaveBeenCalled();fireEvent.click(await screen.findByText('同意して画像を検索'))
   await screen.findByRole('button',{name:'ピカチュウ 132/106 を確認'});expect(screen.queryByText('撮り直す')).toBeNull();expect(screen.queryByText(/読み取り：/)).toBeNull();expect(screen.queryByText('撮影したカードの候補')).toBeNull();expect(screen.queryByText('このカードを確認')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'ピカチュウ 132/106 を確認'}));expect(screen.getByText('融資対象はPSA10のカードに限ります。')).toBeTruthy()
   await screen.findByText('参考額 100000',{}, {timeout:2500})
   expect(screen.queryByRole('button',{name:'未鑑定'})).toBeNull()

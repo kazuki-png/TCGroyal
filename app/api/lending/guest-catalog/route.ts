@@ -25,6 +25,7 @@ export async function POST(request:Request){
   if(input.action==='discover')return lendingJson(await discoverCards(input.query,input.category,input.page,true))
   const shared=await checkWorkflowRateLimit('lending:bundle-estimate-global','snkrdunk',{limit:60,windowMs:60000})
   if(!shared.allowed)return lendingJson({error:'参考額の計算が混み合っています。時間をおいてお試しください。'},429)
-  return lendingJson({estimate:await estimateBundle(input.items)})
+  const estimate=await estimateBundle(input.items)
+  return estimate.temporarilyUnavailable?lendingJson({error:'相場を取得できませんでした。少し待って再計算してください。'},503):lendingJson({estimate})
  }catch{return lendingJson({error:'検索・参考額の取得ができませんでした。入力を確認して、時間をおいてお試しください。'},400)}
 }

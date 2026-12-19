@@ -9,6 +9,11 @@ const id='10000000-0000-4000-8000-000000000001',admin='10000000-0000-4000-8000-0
 const req=(body:unknown)=>new Request('https://preview.example/api/admin/lending',{method:'POST',body:JSON.stringify(body)})
 beforeEach(()=>{vi.resetAllMocks();mocks.access.mockResolvedValue({id:admin});mocks.client.mockReturnValue({rpc:mocks.rpc});mocks.rpc.mockResolvedValue({data:{rows:[],total:0},error:null})})
 describe('administrator lending API',()=>{
+ it('rejects ungraded manual intake before it reaches the database',async()=>{
+  const response=await POST(req({kind:'case',action:'create',key:id,consent:true,contactLabel:'窓口',draft:{reason:'ungraded',cardName:'カード',cardNumber:'',condition:'',notes:'',requestedAmount:''}}))
+  expect(response.status).toBe(422)
+  expect(mocks.rpc).not.toHaveBeenCalled()
+ })
  it.each([
   [{certNumber:'99999999',inspected:true},'現物のPSA鑑定番号'],
   [{certNumber:'12345678',inspected:false},'検品確認のチェック'],

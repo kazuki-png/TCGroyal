@@ -33,9 +33,14 @@ describe('bundle reference estimates',()=>{
  it('retains the application cap but quotes below the old minimum without ten-thousand-yen rounding',async()=>{
   provider(300,100000000);const {estimateBundle}=await import('@/lib/lending/bundle-estimate');expect((await estimateBundle([item])).amountJpy).toBe(10000000)
  })
+ it('queues a third concurrent estimate instead of marking it as a manual appraisal',async()=>{
+  provider();const {estimateBundle}=await import('@/lib/lending/bundle-estimate')
+  const results=await Promise.all(['111','222','333'].map(productId=>estimateBundle([{...item,productId}])))
+  expect(results.map(r=>r.amountJpy)).toEqual([200000,200000,200000])
+ })
  it('uses available histories and distinguishes retrieval failures without retrying',async()=>{
   provider(1,10001);const {estimateBundle}=await import('@/lib/lending/bundle-estimate');expect((await estimateBundle([item])).amountJpy).toBe(3000)
-  vi.mocked(fetchPublicRemoteUrl).mockResolvedValue(new Response('private upstream response',{status:429}));const result=await estimateBundle([{...item,productId:'456'}]);expect(result.amountJpy).toBeNull();expect(JSON.stringify(result)).not.toContain('private');expect(fetchPublicRemoteUrl).toHaveBeenCalledTimes(3)
+  vi.mocked(fetchPublicRemoteUrl).mockResolvedValue(new Response('private upstream response',{status:429}));const result=await estimateBundle([{...item,productId:'456'}]);expect(result.amountJpy).toBeNull();expect(result.temporarilyUnavailable).toBe(true);expect(JSON.stringify(result)).not.toContain('private');expect(fetchPublicRemoteUrl).toHaveBeenCalledTimes(3)
  })
  it('keeps grade caches isolated and uses only each selected grade in the average',async()=>{
   vi.mocked(fetchPublicRemoteUrl).mockImplementation(async url=>{

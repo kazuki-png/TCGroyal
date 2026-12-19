@@ -20,6 +20,13 @@ describe('bounded image discovery',()=>{
   expect(discover).toHaveBeenNthCalledWith(1,'132/106','pokemon',1,true,12);expect(discover).toHaveBeenNthCalledWith(2,'ピカチュウ','pokemon',1,true,12)
   expect(result).toMatchObject({hasMore:false,searchQuery:'ピカチュウ',cards:[{id:'1',imageMatch:{matchedOn:['number','set','name','rarity']}}]})
  })
+ it('returns the exact match before slower supplemental queries for progressive clients',async()=>{
+  discover.mockResolvedValueOnce(match)
+  const result=await discoverImageCards(hints,async()=>true,undefined,true)
+  expect(result.supplement).toBe(true)
+  expect(result.cards.map(card=>card.id)).toEqual(['1'])
+  expect(discover).toHaveBeenCalledTimes(1)
+ })
  it('keeps the exact number first and fills three distinct suggestions without another image call',async()=>{
   discover.mockResolvedValueOnce(match).mockResolvedValueOnce({...match,cards:[{...match.cards[0],id:'2',cardNumber:'001/100'},{...match.cards[0],id:'3',cardNumber:'002/100'}]})
   const result=await discoverImageCards(hints,async()=>true)

@@ -12,6 +12,6 @@ export function parseApplicationDraft(raw:string|null):ApplicationDraft{
  });
  if(items.reduce((sum,row)=>sum+row.quantity,0)>100||new Set(items.map(row=>row.id)).size!==items.length)throw Error('invalid_draft');
  const requestedAmount=value.requestedAmount??'',notes=value.notes??'';
- if(typeof requestedAmount!=='string'||!/^\d{0,8}$/.test(requestedAmount)||typeof notes!=='string'||notes.length>1000)throw Error('invalid_draft');
+ if(typeof requestedAmount!=='string'||!/^\d{0,16}$/.test(requestedAmount)||typeof notes!=='string'||notes.length>1000)throw Error('invalid_draft');
  return {version:1,items,requestedAmount,notes,updatedAt:typeof value.updatedAt==='string'?value.updatedAt:new Date().toISOString()};
 }

@@ -18,6 +18,15 @@ beforeEach(()=>{
 })
 afterEach(()=>vi.unstubAllEnvs())
 describe('workflow route protection',()=>{
+ it('limits the member screen to the signed-in member even with admin privileges',async()=>{
+  const id='10000000-0000-4000-8000-000000000001'
+  vi.mocked(getWorkflowActor).mockResolvedValue({id,role:'admin',demo:false,authProvider:'supabase'})
+  const rpc=vi.fn().mockResolvedValue({data:{loans:[],cases:[]},error:null})
+  vi.mocked(createAdminClient).mockReturnValue({rpc} as unknown as ReturnType<typeof createAdminClient>)
+  const r=request();r.headers.set('x-lending-demo-role','admin')
+  expect((await GET(r)).status).toBe(200)
+  expect(rpc.mock.calls).toEqual([['lending_customer_list',{p_actor:id}],['lending_customer_cases',{p_actor:id,p_search:''}]])
+ })
  it('never constructs a database client for a hosted database or production build',async()=>{
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL','https://production.supabase.co')
   expect((await GET(request())).status).toBe(503)

@@ -2,7 +2,7 @@ import {afterEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import type {WorkflowLoan} from '@/lib/lending/workflow-types';
 vi.mock('../../../mobile/node_modules/react/index.js',()=>vi.importActual('react'));
-vi.mock('../../../mobile/node_modules/react-native/index.js',()=>({View:({children}:{children:React.ReactNode})=><div>{children}</div>,Text:({children}:{children:React.ReactNode})=><span>{children}</span>}));
+vi.mock('../../../mobile/node_modules/react-native/index.js',()=>({Pressable:'button',View:({children}:{children:React.ReactNode})=><div>{children}</div>,Text:({children}:{children:React.ReactNode})=><span>{children}</span>}));
 vi.mock('../../../mobile/src/ui.tsx',()=>({ui:{},yen:(n:number)=>'¥'+n.toLocaleString('ja-JP'),date:(s:string)=>s,Button:({title,onPress,disabled}:{title:string;onPress:()=>void;disabled?:boolean})=><button onClick={onPress} disabled={disabled}>{title}</button>,Field:({label,value,onChangeText}:{label:string;value:string;onChangeText:(v:string)=>void})=><input aria-label={label} value={value} onChange={e=>onChangeText(e.target.value)}/>,RoyalSwitch:({value,onValueChange}:{value:boolean;onValueChange:(v:boolean)=>void})=><input type="checkbox" aria-label="振込内容を確認しました" checked={value} onChange={e=>onValueChange(e.target.checked)}/>}));
 const api=vi.hoisted(()=>vi.fn());vi.mock('../../../mobile/src/api.ts',()=>({lendingApi:api}));
 import {BankPayment} from '../../../mobile/src/screens/BankPayment';

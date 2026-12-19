@@ -1,3 +1,4 @@
+import type {DiscoveryCard} from '../lib/lending/discovery-types';
 import {GuestAssessment} from './src/screens/GuestAssessment';
 import {LENDING_RETURN_NOTICE} from '../lib/lending/grade-policy';
 import {ConsentLinks} from './src/screens/ConsentLinks';
@@ -11,7 +12,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import { LOAN_STATUS_LABELS, type LoanCommand, type WorkflowLoan, type WorkflowState } from '../lib/lending/workflow-types';
-import { connectPreview, disconnectPreview, loadWorkflow, workflowRequest, lendingApi, getInboxStorageKey, restorePreview, getRememberedPreviewUrl, clearRuntimeSession, isSupabasePreviewConnected } from './src/api';
+import { connectPreview, disconnectPreview, loadWorkflow, workflowRequest, lendingApi, getInboxStorageKey, restorePreview, getRememberedPreviewUrl, clearRuntimeSession, switchedSupabaseUser, isSupabasePreviewConnected } from './src/api';
 import {ApplicationCartButton} from './src/screens/ApplicationCartButton';
 import {ApplicationScreen as AssessmentScreen} from './src/screens/ApplicationScreen';
 import {HomeBanners} from './src/screens/HomeBanners';
@@ -59,7 +60,14 @@ function LoanTile({ loan, reference, send, busy,initialPanel='summary' }: { loan
   return <View style={[styles.card,paymentPanel&&{padding:12,gap:10,borderRadius:12}]}>
     <Text style={styles.badge}>{LOAN_STATUS_LABELS[loan.status]} · {reference}</Text>
     {(paymentPanel||!loan.collateral_items?.length)&&<Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">{loan.card_name}</Text>}
-    {!paymentPanel&&<><CollateralLines items={loan.collateral_items}/>
+    {!paymentPanel&&<>
+    {loan.exception_return&&<View style={{gap:6}}>
+      <Text style={styles.badge}>{loan.exception_return.returnedAt?'対象外カードを着払いで返送しました':'対象外カードを着払いで返送します'}</Text>
+      {loan.exception_return.excluded.map((item,index)=><Text key={index} style={styles.body}>{item.name} × {item.quantity}枚 {item.certificationNumbers.filter(Boolean).join('、')}</Text>)}
+      {loan.exception_return.reference&&<Text selectable style={styles.body}>追跡番号 {loan.exception_return.reference}</Text>}
+      {!!loan.exception_return.retained.length&&<Text style={styles.muted}>再査定の対象カード</Text>}
+    </View>}
+    {(!loan.exception_return||loan.exception_return.retained.length>0)&&<CollateralLines items={loan.collateral_items}/>}
     <Text style={styles.muted}>{loan.cert_number?`PSA / 鑑定番号 ${loan.cert_number}`:'個別見積もり'}</Text>
     <Text style={styles.muted}>{['active','repayment_pending'].includes(loan.status) ? '借入元本' : '申込希望額'}</Text>
     <Text style={styles.amount}>{yen(['active','repayment_pending'].includes(loan.status) ? loan.principal_jpy : loan.requested_jpy)}</Text>
@@ -126,6 +134,7 @@ function LendingApp() {
   const [applyRequest,setApplyRequest]=useState(0);
   const [returnToInbox,setReturnToInbox]=useState(false);
   const [now, setNow] = useState(Date.now);
+  const [guestCard,setGuestCard]=useState<DiscoveryCard|null>(null);
   const draft=useApplicationDraft(state?getInboxStorageKey():null);
   const transactions=useMemo(()=>buildTransactions(state?.loans??[],inboxCases,now),[state,inboxCases,now]);
   const [busy, setBusy] = useState(false);
@@ -167,7 +176,11 @@ function LendingApp() {
   }, [reload]);
   useEffect(() => {
     let live = true;
-    const subscription = supabaseAuth.auth.onAuthStateChange(event => {
+    const subscription = supabaseAuth.auth.onAuthStateChange((event, session) => {
+      if (session && switchedSupabaseUser(session.user.id)) {
+        clearRuntimeSession(); setState(null); setInboxAccount(null); setInboxCases([]); setReturnToInbox(false); setFocusedLoan(null);
+        setNotice('別のタブで会員が切り替わりました。ログインし直してください。');
+      }
       if (event === 'PASSWORD_RECOVERY') { clearRuntimeSession(); setState(null); setInboxAccount(null);setInboxCases([]);setReturnToInbox(false);setFocusedLoan(null); setRecovering(true); }
       if (event === 'SIGNED_OUT' && isSupabasePreviewConnected()) {void unregisterStatusPush(false).catch(()=>{}); clearRuntimeSession(); setState(null); setInboxAccount(null);setInboxCases([]);setReturnToInbox(false);setFocusedLoan(null); }
     }).data.subscription;
@@ -213,11 +226,13 @@ function LendingApp() {
     try { await reload(); } catch (cause) { setError(cause instanceof Error ? cause.message : '情報を更新できません。'); } finally { setBusy(false); }
   }
   function switchTab(next: typeof tab) {
+    if(!state&&next!=='account')setGuestCard(null);
     if(next==='assessment'){setApplyRequest(value=>value+1);scrollPositions.current.assessment=0;}
     setTab(next);setAccountPage(undefined);setReturnToInbox(false); setError(''); setNotice(''); if (next === 'inbox' && state) void refresh(); requestAnimationFrame(()=>scroll.current?.scrollTo({y:scrollPositions.current[next]??0,animated:false}));
   }
   async function signOut() {
     if (busy || restoring) return; setBusy(true);
+    setGuestCard(null);
     await unregisterStatusPush(false).catch(()=>{});
     try { const key=getInboxStorageKey();if(key)await clearApplicationDraft(key);await disconnectPreview(); } catch { setError('ログイン情報を削除できません。もう一度お試しください。'); setBusy(false); return; } setState(null); setInboxAccount(null);setInboxCases([]); setFocusedLoan(null);
     setNotice(''); setError('');
@@ -240,11 +255,11 @@ function LendingApp() {
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       {notice ? <Text accessibilityLiveRegion="polite" style={styles.success}>{notice}</Text> : null}
       {!state && (busy || restoring) && <ActivityIndicator accessibilityLabel="接続を確認中" color={colors.gold} />}
-      {!state && tab==='home'&&!recovering?<View style={styles.card}><Text style={styles.title}>カードを選んで申し込む</Text><Text style={styles.body}>名前・型番・写真からカードを探し、複数枚まとめて査定を依頼できます。</Text><Action label="申し込みを始める" onPress={()=>switchTab('assessment')}/><Text style={styles.muted}>査定依頼 → カードの現物確認 → 正式な条件の確認。契約にはログインと本人確認が必要です。</Text></View>:!state&&tab==='assessment'&&!recovering?<GuestAssessment onLogin={()=>switchTab('account')}/>:!state && <>
+      {!state && tab==='home'&&!recovering?<View style={styles.card}><Text style={styles.title}>カードを選んで申し込む</Text><Text style={styles.body}>名前・型番・写真からカードを探し、複数枚まとめて査定を依頼できます。</Text><Action label="申し込みを始める" onPress={()=>switchTab('assessment')}/><Text style={styles.muted}>査定依頼 → カードの現物確認 → 正式な条件の確認。契約にはログインと本人確認が必要です。</Text></View>:!state&&tab==='assessment'&&!recovering?<GuestAssessment onLogin={card=>{setGuestCard(card??null);switchTab('account')}}/>:!state && <>
         <Text style={styles.muted}>{supportOpen && !recovering ? '登録カードが見つからない場合も、PSA10のカードはサポートへ相談できます。' : tab === 'assessment' ? 'カードの査定・申込にはログインが必要です。' : tab === 'loans' ? '申込状況・返済額・返済期限を確認できます。ログインしてください。' : tab === 'inbox' ? '申込や本人確認に関するお知らせを確認できます。ログインしてください。' : '登録情報・本人確認書類を管理できます。ログインしてください。'}</Text>
         {supportOpen && !recovering ? <><SupportEstimate onLogin={()=>setSupportOpen(false)}/><Action label="ログインへ戻る" onPress={() => setSupportOpen(false)}/></> : <>
         {!recovering && <Action label="個別見積もりを相談" onPress={() => setSupportOpen(true)}/>}
-        <SupabaseLogin accessUrl={accessUrl} onConnected={reload} disabled={busy || restoring} onBusyChange={setBusy} recovering={recovering} onRecovered={() => setRecovering(false)}/>
+        <SupabaseLogin accessUrl={accessUrl} onConnected={async()=>{await reload();if(guestCard)setTab('assessment')}} disabled={busy || restoring} onBusyChange={setBusy} recovering={recovering} onRecovered={() => setRecovering(false)}/>
         </>}
       </>}
       {state&&tab==='home'&&<HomeScreen onPageChange={()=>scroll.current?.scrollTo({y:0,animated:false})} state={state} items={transactions} now={now} banner={<HomeBanners active={!toolsOpen}/>} draftCount={collateralQuantity(draft.items)} onApply={()=>switchTab('assessment')} onTransactions={()=>{switchTab('loans');setFocusedLoan(null)}} onOpen={(id,panel)=>{setLoanEntry(panel?{id,panel}:null);switchTab('loans');setFocusedLoan(id);requestAnimationFrame(()=>scroll.current?.scrollTo({y:0,animated:false}))}} onIdentity={()=>{switchTab('account');setAccountPage('identity')}} onInbox={()=>switchTab('inbox')} notices={inbox}/>}
@@ -258,7 +273,7 @@ function LendingApp() {
     </ScrollView>}
     {state && tab === 'inbox' && <InboxScreen items={inbox} readIds={receipts.readIds} ready={receipts.ready} saving={receipts.saving} error={[error,receipts.error].filter(Boolean).join('\n')} onRead={receipts.markRead} onOpen={openInboxItem} onRefresh={() => { if(receipts.error)receipts.retry();void refresh(); }} refreshing={busy} now={now}/>}
 
-      {state && <View key={getInboxStorageKey()+':'+applyRequest} style={tab==='assessment'?{flex:1}:{display:'none'}} accessibilityElementsHidden={tab!=='assessment'} importantForAccessibility={tab==='assessment'?'auto':'no-hide-descendants'}><AssessmentScreen onBusyChange={setBusy} onApplied={reload} active={tab==='assessment'&&!toolsOpen} items={draft.items} onChange={draft.change} form={draft.form} onFormChange={draft.changeForm} ready={draft.ready} error={draft.error} basketRequest={basketRequest} onCloseCamera={()=>switchTab('home')}/></View>}
+      {state && <View key={getInboxStorageKey()+':'+applyRequest} style={tab==='assessment'?{flex:1}:{display:'none'}} accessibilityElementsHidden={tab!=='assessment'} importantForAccessibility={tab==='assessment'?'auto':'no-hide-descendants'}><AssessmentScreen guestCard={guestCard} consumeGuestCard={()=>setGuestCard(null)} onBusyChange={setBusy} onApplied={reload} active={tab==='assessment'&&!toolsOpen} items={draft.items} onChange={draft.change} form={draft.form} onFormChange={draft.changeForm} ready={draft.ready} error={draft.error} basketRequest={basketRequest} onCloseCamera={()=>switchTab('home')}/></View>}
     <View accessibilityRole="tablist" style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
       {([['home','ホーム','home'],['loans','取引状況','transactions'],['assessment','申し込み','plus'],['inbox','お知らせ','mail'],['account','マイページ','person']] as const).map(([key,label,icon]) => <Pressable key={key} accessibilityRole="tab" disabled={busy} accessibilityLabel={key==='assessment'?`申し込み、申込リスト${collateralQuantity(draft.items)}枚`:key === 'inbox' && unreadCount ? `お知らせ、未読${unreadCount}件` : label} accessibilityState={{selected: tab === key}} onPress={() => switchTab(key)} style={[styles.tab, tab === key && key!=='assessment'&&styles.activeTab]}>
         {key==='assessment'?<View style={[styles.applyCircle,tab===key&&styles.applySelected]}><RoyalIcon name="plus" size={22} color={colors.gold}/></View>:<RoyalIcon name={icon} size={20} color={tab===key?colors.gold:colors.muted}/>}

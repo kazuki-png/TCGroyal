@@ -22,7 +22,7 @@ describe('compact application summary',()=>{
  it('shows quantities and per-card amount, distinguishes manual items from a complete total and opens the full name/image',async()=>{
   api.mockImplementation(async(_path,options)=>quote(options.body.items));render(<Harness/>);
   expect(screen.getByText(first.name).getAttribute('data-lines')).toBe('2');expect(screen.getByText('2枚')).toBeTruthy();expect(screen.getByText('3枚')).toBeTruthy()
-  expect(await screen.findByText('参考額 ¥200,000',{}, {timeout:2500})).toBeTruthy();expect(screen.getByText('算出済み小計（参考）')).toBeTruthy();expect(screen.getByText('¥200,000 ＋ 個別査定')).toBeTruthy();expect(screen.getByText('個別査定')).toBeTruthy()
+  expect(await screen.findByText('融資可能額 ¥200,000',{}, {timeout:2500})).toBeTruthy();expect(screen.getByText('算出済み小計（参考）')).toBeTruthy();expect(screen.getByText('¥200,000 ＋ 個別査定')).toBeTruthy();expect(screen.getByText('個別査定')).toBeTruthy()
   expect(api).toHaveBeenCalledTimes(1);expect(api.mock.calls[0][1].body.items).toHaveLength(2)
   fireEvent.click(screen.getByRole('button',{name:first.name+'を拡大表示'}));expect(screen.getByRole('dialog')).toBeTruthy();expect(screen.getByRole('img',{name:first.name+'の拡大画像'})).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'閉じる'}));expect(screen.queryByRole('dialog')).toBeNull()
   fireEvent.click(screen.getByRole('button',{name:second.name+'を申込から削除'}));await waitFor(()=>expect(screen.getByText('融資可能額 合計（参考）')).toBeTruthy(),{timeout:2500});expect(await screen.findByText('¥200,000')).toBeTruthy();expect(api.mock.calls.at(-1)[1].body.items).toHaveLength(1)

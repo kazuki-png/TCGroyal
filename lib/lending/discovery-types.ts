@@ -8,5 +8,6 @@ export interface DiscoverySearch {cards:DiscoveryCard[];page:number;hasMore:bool
 export interface ImageDiscoverySearch extends DiscoverySearch {
  hints:{name:string|null;cardNumber:string|null;category:'pokemon'|'onepiece'|null;setName:string|null;language:string|null;rarity:string|null;specificTerms?:string[];oldBack?:boolean|null};
  searchQuery:string;
+ supplement?:boolean;
  visualSort?:'applied'|'unavailable'|'not_needed';
 }

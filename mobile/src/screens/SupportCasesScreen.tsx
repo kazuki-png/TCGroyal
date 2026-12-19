@@ -14,7 +14,10 @@ import {CollateralLines} from './CollateralLines';
 import {useAppBack} from '../use-app-back';
 
 function CaseCard({item,busy,command,now,showCards}:{item:SupportCase;showCards:boolean;busy:boolean;now:number;command:(item:SupportCase,action:string,payload:Record<string,unknown>)=>Promise<void>}){
- const [consent,setConsent]=useState(false),[amount,setAmount]=useState(String(item.offer_jpy??item.requested_jpy??100000)),[deposit,setDeposit]=useState<'mail'|'store'>('mail');
+ const ceiling=Math.floor((item.offer_jpy??0)/10000)*10000;
+ const requested=item.requested_jpy;
+ const initial=requested!=null&&requested>=100000&&requested<=ceiling&&requested%10000===0?requested:ceiling;
+ const [consent,setConsent]=useState(false),[amount,setAmount]=useState(String(initial)),[deposit,setDeposit]=useState<'mail'|'store'>('mail');
  const [contactError,setContactError]=useState('');
  const expired=!item.offer_expires_at||Date.parse(item.offer_expires_at)<=now;
  async function contact(){setContactError('');try{await Clipboard.setStringAsync(buildSupportEstimateMessage({reason:item.reason,cardName:item.card_name,cardNumber:item.card_number,condition:item.condition,notes:item.notes,requestedAmount:String(item.requested_jpy??''),...(item.collateral_items?.length?{items:item.collateral_items}:{})},item.reference));await Linking.openURL(SUPPORT_LINE_URL);}catch{setContactError('受付番号を公式LINEへ送ってお問い合わせください。');}}
@@ -29,7 +32,9 @@ function CaseCard({item,busy,command,now,showCards}:{item:SupportCase;showCards:
   {item.offer_jpy!==null&&<><Text style={ui.label}>事前見積もり額</Text><Text style={ui.amount}>{yen(item.offer_jpy)}</Text><Text style={ui.body}>{item.offer_note}</Text><Text style={ui.muted}>見積もりの期限 {date(item.offer_expires_at)}。現物検品後に最終条件を提示します。</Text></>}
   {item.status==='offered'&&!item.loan_id&&<>
    {expired?<Text style={ui.error}>見積もりの期限が切れています。サポートへ再見積もりを依頼してください。</Text>:<>
+    <Text style={ui.muted}>申込可能な上限 {yen(ceiling)}</Text>
     <Field label="借入希望額（1万円単位・10万円以上）" value={amount} onChangeText={setAmount} keyboardType="number-pad" editable={!busy}/>
+    {(!/^\d+$/.test(amount)||Number(amount)<100000||Number(amount)>ceiling||Number(amount)%10000!==0)&&<Text accessibilityRole="alert" style={ui.error}>10万円から上限まで、1万円単位で入力してください。</Text>}
     <View style={ui.row}>{(['mail','store'] as const).map(value=><Button key={value} icon={deposit===value?'check':undefined} title={`${value==='mail'?'郵送':'店頭'}`} secondary disabled={busy} onPress={()=>setDeposit(value)}/>)}</View>
     {deposit==='mail'&&<Text style={ui.muted}>PSA10のカードのみお送りください。{LENDING_RETURN_NOTICE}</Text>}
     <ConsentLinks/><View style={ui.row}><Switch accessibilityLabel="個別見積もりと現物検品への同意" value={consent} onValueChange={setConsent} disabled={busy}/><Text style={[ui.body,{flex:1}]}>見積もりを確認し、現物検品後の最終条件に改めて同意することを確認しました</Text></View>

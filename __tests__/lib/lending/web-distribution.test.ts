@@ -4,7 +4,7 @@ import {NextRequest} from 'next/server';
 import {proxy} from '@/proxy';
 import {GET as download} from '@/app/lending/download/route';
 import {GET as landing} from '@/app/lending/test/route';
-import {getTestApkDownload} from '@/lib/lending/test-distribution';
+import {getTestApkDownload,TEST_APK} from '@/lib/lending/test-distribution';
 import {MOBILE_PREVIEW_ORIGIN,isMobilePreviewPath} from '@/lib/lending/mobile-preview-host';
 afterEach(()=>vi.unstubAllEnvs());
 it('serves the browser camera only in Preview and keeps admin unavailable',async()=>{
@@ -21,10 +21,12 @@ it('serves the browser camera only in Preview and keeps admin unavailable',async
 });
 it('does not redirect to expired or unrelated signed objects',()=>{
  vi.stubEnv('VERCEL_ENV','preview');
- const valid={url:'https://mkmkkkdserlcaycknuxp.supabase.co/storage/v1/object/sign/lending-test-apk-private/test.apk?token=test',expiresAt:Date.now()+60000};
+ const valid={url:'https://mkmkkkdserlcaycknuxp.supabase.co/storage/v1/object/sign/lending-test-apk-private/'+TEST_APK.fileName+'?token=test',expiresAt:Date.now()+60000};
  vi.stubEnv('LENDING_TEST_APK_DOWNLOAD_JSON',JSON.stringify(valid));expect(download().status).toBe(302);
  expect(download().headers.get('Cache-Control')).toContain('no-store');
  expect(getTestApkDownload(valid.expiresAt)).toBe(null);
+ vi.stubEnv('LENDING_TEST_APK_DOWNLOAD_JSON',JSON.stringify({...valid,url:valid.url.replace(TEST_APK.fileName,'obsolete.apk')}));
+ expect(download().status).toBe(410);
  vi.stubEnv('LENDING_TEST_APK_DOWNLOAD_JSON',JSON.stringify({...valid,url:'https://example.com/test.apk?token=test'}));
  expect(download().status).toBe(410);
  vi.stubEnv('LENDING_TEST_APK_DOWNLOAD_JSON','broken');expect(download().status).toBe(410);
@@ -32,6 +34,8 @@ it('does not redirect to expired or unrelated signed objects',()=>{
 it('offers mobile and PC access without publishing account credentials',async()=>{
  vi.stubEnv('VERCEL_ENV','preview');const text=await landing().text();
  expect(text).toContain(MOBILE_PREVIEW_ORIGIN+'/lending-web/index.html');
- expect(text).toContain(MOBILE_PREVIEW_ORIGIN+'/lending/download');
+ expect(text).not.toContain(MOBILE_PREVIEW_ORIGIN+'/lending/download');
+ vi.stubEnv('LENDING_TEST_APK_DOWNLOAD_JSON',JSON.stringify({url:'https://mkmkkkdserlcaycknuxp.supabase.co/storage/v1/object/sign/lending-test-apk-private/'+TEST_APK.fileName+'?token=test',expiresAt:Date.now()+60000}));
+ expect(await landing().text()).toContain(MOBILE_PREVIEW_ORIGIN+'/lending/download');
  expect(text).toContain('ログイン情報は担当者から別途');
 });

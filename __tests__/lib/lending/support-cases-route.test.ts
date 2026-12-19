@@ -43,7 +43,7 @@ describe('tracked support case API',()=>{
  })
  it('scopes reads server-side and returns only bounded searches',async()=>{
   expect((await GET(new Request('https://preview.example/api/lending/support-cases?search=TR-123'))).status).toBe(200)
-  expect(mocks.rpc).toHaveBeenCalledWith('lending_support_list',{p_actor:actor,p_search:'TR-123'})
+  expect(mocks.rpc).toHaveBeenCalledWith('lending_customer_cases',{p_actor:actor,p_search:'TR-123'})
   expect((await GET(new Request('https://preview.example/api/lending/support-cases?search='+ 'a'.repeat(101)))).status).toBe(400)
  })
  it('does not invoke business RPCs without authentication',async()=>{

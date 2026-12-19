@@ -12,6 +12,7 @@ import type {CatalogCard} from '@/lib/lending/catalog-types'
 import type {MarketSnapshot} from '@/lib/lending/types'
 import {searchSnkrdunkCards} from '@/lib/lending/snkrdunk-card-search'
 import {LENDING_GRADE,LENDING_GRADE_ONLY} from '@/lib/lending/grade-policy'
+import {issueEstimateTicket} from '@/lib/lending/estimate-ticket'
 import {estimateBundle} from '@/lib/lending/bundle-estimate'
 import {discoverCards} from '@/lib/lending/discovery'
 export const runtime='nodejs'
@@ -43,7 +44,10 @@ export async function POST(request:Request){
    ]))
    if(!limit.allowed)return lendingJson({error:'参考額の計算回数が多いため、1分ほど待ってからお試しください。'},429)
    if(!shared.allowed)return lendingJson({error:'参考額の計算が混み合っています。1分ほど待ってからお試しください。'},429)
-   return timing.response(lendingJson({estimate:await timing.measure('valuation',()=>estimateBundle(input.items))}))
+   const estimate=await timing.measure('valuation',()=>estimateBundle(input.items))
+   if(estimate.temporarilyUnavailable)return lendingJson({error:'相場を取得できませんでした。少し待って再計算してください。'},503)
+   const ticket=issueEstimateTicket(actor.id,input.items,estimate)
+   return timing.response(lendingJson({estimate:ticket?{...estimate,ticket}:estimate}))
   }
   if(actor.role!=='customer')return lendingJson({error:'利用者のアカウントで操作してください。'},403)
   const db=createWorkflowClient()

@@ -1,5 +1,6 @@
 import 'server-only'
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { isMobilePreviewHost } from './mobile-preview-host'
 import { isPreviewLendingEnabled } from './local-config'
 
 const COOKIE = 'tcg_lending_preview'
@@ -23,7 +24,8 @@ export function readPreviewActor(request: Request, now = Date.now()) {
   if (!isPreviewLendingEnabled()) return null
   const bearer = request.headers.get('authorization')?.match(/^Bearer ([\w.-]+)$/)?.[1]
   const cookie = request.headers.get('cookie')?.split(';').map(v => v.trim()).find(v => v.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1)
-  const token = bearer ?? cookie
+  // Only the legacy web workspace uses the HttpOnly fixture cookie.
+  const token = bearer ?? (isMobilePreviewHost(new URL(request.url).hostname) ? undefined : cookie)
   if (!token || token.length > 1500) return null
   const [body, signature, extra] = token.split('.')
   if (!body || !signature || extra || !equal(signature, sign(body))) return null

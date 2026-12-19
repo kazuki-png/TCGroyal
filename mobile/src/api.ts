@@ -9,7 +9,7 @@ import { apiResponseError } from './service-errors';
 import {mobileFetch} from './mobile-fetch';
 
 const retryKeys = new Map<string, string>();
-let previewSession: { origin: string; token: string; inboxKey: string; expiresAt?: number; firebase?:boolean; supabase?:boolean } | null = null;
+let previewSession: { origin: string; token: string; inboxKey: string; expiresAt?: number; firebase?:boolean; supabase?:boolean; userId?:string } | null = null;
 let rememberedAccess: RememberedAccess | null = null;
 let renewal: Promise<void> | null = null;
 let accessGeneration = 0;
@@ -75,13 +75,13 @@ async function authorization():Promise<Record<string,string>>{
   if(!renewal){const access=rememberedAccess;renewal=connectPreview(access.url,access.code,false).finally(()=>{renewal=null});}
   await renewal;
  }
- return previewSession?{Authorization:`Bearer ${previewSession.supabase?await supabaseBearer():previewSession.firebase?await firebaseIdToken():previewSession.token}`}:{'x-lending-demo-role':'customer'};}
+ return previewSession?{Authorization:`Bearer ${previewSession.supabase?await supabaseBearer(previewSession.userId):previewSession.firebase?await firebaseIdToken():previewSession.token}`}:{'x-lending-demo-role':'customer'};}
 export async function connectPreview(accessUrl: string, code: string, remember = false) {
   const generation = accessGeneration;
   const origin=await bootstrapPreview(accessUrl);
   const response = await authFetch(`${origin}/api/lending/session`, {
     method: 'POST', credentials: 'include',
-    headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify({ code }),
+    headers: { 'Content-Type': 'application/json', Origin: origin, 'x-lending-client':'mobile' }, body: JSON.stringify({ code }),
   });
   if (!response.headers.get('content-type')?.includes('application/json')) throw Error('Previewへのアクセス保護を確認してください。有効な共有URLが必要です。');
   const data = await response.json();
@@ -147,12 +147,13 @@ export function getInboxStorageKey() {
 }
 
 export function clearRuntimeSession() { accessGeneration++; previewSession = null; retryKeys.clear(); }
+export function switchedSupabaseUser(id:string){return !!previewSession?.supabase && previewSession.userId!==id}
 export function isSupabasePreviewConnected() { return !!previewSession?.supabase; }
 export async function connectSupabasePreview(accessUrl: string, remember = true) {
  const generation = accessGeneration;
  const origin = await bootstrapPreview(accessUrl);
  const user = await confirmedSupabaseUser();
- const assurance = await supabaseAuth.auth.mfa.getAuthenticatorAssuranceLevel(await supabaseBearer());
+ const assurance = await supabaseAuth.auth.mfa.getAuthenticatorAssuranceLevel(await supabaseBearer(user.id));
  if (assurance.error) throw assurance.error;
  if (assurance.data?.nextLevel === 'aal2' && assurance.data.currentLevel !== 'aal2') throw Error('多要素認証を完了してください。');
  const inboxKey = await inboxStorageKey(origin, 'supabase', user.id);
@@ -163,5 +164,5 @@ export async function connectSupabasePreview(accessUrl: string, remember = true)
   if (generation !== accessGeneration) throw Error('ログインを中止しました。');
   rememberedAccess = record;
  }
- previewSession = { origin, token: '', inboxKey, supabase: true }; retryKeys.clear();
+ previewSession = { origin, token: '', inboxKey, supabase: true, userId:user.id }; retryKeys.clear();
 }

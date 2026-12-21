@@ -1,7 +1,9 @@
 <div lang="ja" style="max-width:480px;margin:0 auto;padding:24px 16px;font:16px/1.7 sans-serif;color:#203040">
   <strong style="color:#235f89">TCG ROYAL 融資サービス（テスト環境）</strong>
   <h1 style="font-size:21px">パスワードの再設定</h1>
-  <p>パスワードの再設定を受け付けました。手続きを始めた端末・ブラウザで下のボタンを押し、新しいパスワードを設定してください。</p>
-  <p><a href="{{ .ConfirmationURL }}" style="display:inline-block;border-radius:8px;padding:12px 20px;background:#235f89;color:#fff;text-decoration:none;font-weight:bold">パスワードを再設定する</a></p>
-  <p style="font-size:13px;color:#53677b">お心当たりがない場合は、ボタンを押さずにこのメールを破棄してください。</p>
+  <p>手続きを始めた端末・ブラウザで次のリンクを開き、新しいパスワードを設定してください。</p>
+  <p><a href="{{ .ConfirmationURL }}" style="display:inline-block;border-radius:8px;padding:12px 20px;background-color:#235f89;color:#fff;text-decoration:underline;font-weight:bold">パスワードを再設定する</a></p>
+  <p>リンクを押せない場合は、次のURLをすべてコピーしてブラウザのアドレス欄に貼り付けてください。</p>
+  <p dir="ltr" style="font-size:14px;line-height:1.5;word-break:break-all;overflow-wrap:anywhere"> {{ .ConfirmationURL }} </p>
+  <p style="font-size:13px;color:#53677b">このURLは他の人に共有しないでください。お心当たりがない場合は、このメールを破棄してください。</p>
 </div>

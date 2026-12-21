@@ -283,7 +283,12 @@ async function sendEmail(
   const client = emailClient()
   if (!client) return null
 
-  const from = fromEmail()
+  const sender = fromEmail()
+  const isAccountEmail = meta.emailType === 'signup_confirmation' || meta.emailType === 'password_reset'
+  const mailbox = sender.match(/<([^<>\s]+@[^<>\s]+)>$/)?.[1] ?? sender
+  const from = isAccountEmail && /^[^<>\s]+@[^<>\s]+$/.test(mailbox)
+    ? `${BRAND_PURCHASE_SERVICE} <${mailbox}>`
+    : sender
   const emailPayload = {
     ...decoratedPayload,
     ...(from ? { from } : {}),
@@ -331,14 +336,33 @@ function escapeEmailHtml(value: unknown) {
     .replaceAll("'", '&#39;')
 }
 
-function passwordResetEmailHtml(resetUrl: string) {
-  const escapedResetUrl = escapeEmailHtml(resetUrl)
+const accountEmails = {
+  signup_confirmation: {
+    title: '会員登録の確認',
+    message: `${BRAND_PURCHASE_SERVICE}の会員登録を受け付けました。下のリンクからメールアドレスを確認し、会員登録を完了してください。`,
+    button: 'メールアドレスを確認する',
+  },
+  password_reset: {
+    title: 'パスワード再設定のご案内',
+    message: `${BRAND_PURCHASE_SERVICE}のパスワード再設定を受け付けました。下のリンクから新しいパスワードを設定してください。`,
+    button: 'パスワードを再設定する',
+  },
+} as const
 
-  return `<!DOCTYPE html>
+async function sendAccountEmail(
+  emailType: keyof typeof accountEmails,
+  to: string,
+  url: string
+): Promise<boolean> {
+  const { title, message, button } = accountEmails[emailType]
+  const subject = `【${BRAND_PURCHASE_SERVICE}】${title}`
+  const notice = 'お心当たりがない場合は、リンクを開かずにこのメールを破棄してください。'
+  const escapedUrl = escapeEmailHtml(url)
+  const html = `<!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <title>${BRAND_NAME} パスワード再設定</title>
+  <title>${BRAND_PURCHASE_SERVICE} ${title}</title>
   <style>
     body { margin: 0; padding: 0; background: #0b0a08; color: #ede8d5; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
     .container { max-width: 640px; margin: 0 auto; padding: 32px 20px; }
@@ -348,67 +372,41 @@ function passwordResetEmailHtml(resetUrl: string) {
     p { margin: 0 0 16px; color: #d7ceb8; font-size: 15px; line-height: 1.8; }
     .button { display: inline-block; margin: 10px 0 18px; border-radius: 999px; background: #c9a52e; color: #0b0a08 !important; padding: 13px 22px; font-weight: 900; text-decoration: none; }
     .note { color: #9c9278; font-size: 12px; overflow-wrap: anywhere; }
-    .footer { margin-top: 18px; color: #756c56; font-size: 12px; line-height: 1.7; }
+    .footer { margin-top: 18px; color: #aaa28f; font-size: 12px; line-height: 1.7; }
   </style>
 </head>
 <body>
   <div class="container">
     <div class="panel">
-      <div class="brand">${BRAND_NAME}</div>
-      <h1>パスワード再設定のご案内</h1>
-      <p>${BRAND_NAME} アカウントのパスワード再設定を受け付けました。以下のボタンから新しいパスワードを設定してください。</p>
-      <p><a class="button" href="${escapedResetUrl}">パスワードを再設定する</a></p>
-      <p>このメールに心当たりがない場合は、何も操作せず破棄してください。</p>
-      <p class="note">ボタンが開けない場合は、以下のURLをブラウザに貼り付けてください。<br />${escapedResetUrl}</p>
+      <div class="brand">${BRAND_PURCHASE_SERVICE}</div>
+      <h1>${title}</h1>
+      <p>${message}</p>
+      <p><a class="button" href="${escapedUrl}">${button}</a></p>
+      <p>${notice}</p>
+      <p class="note">ボタンで開けない場合は、次のURLをブラウザに貼り付けてください。<br />${escapedUrl}</p>
     </div>
     <div class="footer">
-      <p>このメールは自動送信されています。返信は受け付けておりません。</p>
-      <p>© ${BRAND_NAME}</p>
+      <p>このメールは送信専用です。</p>
+      <p>© ${BRAND_PURCHASE_SERVICE}</p>
     </div>
   </div>
 </body>
 </html>`
-}
 
-export async function sendSignupConfirmationEmail(toEmail: string, confirmationUrl: string): Promise<boolean> {
-  const url = escapeEmailHtml(confirmationUrl)
   return Boolean(await sendEmail({
-    to: toEmail,
-    subject: `【${BRAND_NAME}】メールアドレスの確認`,
-    html: `<html lang="ja"><body><h1>メールアドレスの確認</h1><p>以下のリンクを開き、会員登録を完了してください。</p><p><a href="${url}">メールアドレスを確認する</a></p><p>心当たりがない場合は、このメールを破棄してください。</p></body></html>`,
-    text: `メールアドレスを確認し、会員登録を完了してください。\n${confirmationUrl}\n心当たりがない場合は、このメールを破棄してください。`,
-  }, { emailType: 'signup_confirmation' }))
+    to,
+    subject,
+    html,
+    text: [subject, '', message, '', button, url, '', notice, '', BRAND_PURCHASE_SERVICE].join('\n'),
+  }, { emailType }))
 }
 
-export async function sendPasswordResetEmail(
-  toEmail: string,
-  resetUrl: string
-): Promise<boolean> {
-  return Boolean(
-    await sendEmail(
-      {
-        to: toEmail,
-        subject: `【${BRAND_NAME}】パスワード再設定のご案内`,
-        html: passwordResetEmailHtml(resetUrl),
-        text: [
-          `${BRAND_NAME} パスワード再設定のご案内`,
-          '',
-          `${BRAND_NAME} アカウントのパスワード再設定を受け付けました。`,
-          '以下のURLから新しいパスワードを設定してください。',
-          '',
-          resetUrl,
-          '',
-          'このメールに心当たりがない場合は、何も操作せず破棄してください。',
-          '',
-          BRAND_NAME,
-        ].join('\n'),
-      },
-      {
-        emailType: 'password_reset',
-        resetUrlOrigin: new URL(resetUrl).origin,
-      }
-    )
-  )
+export function sendSignupConfirmationEmail(toEmail: string, confirmationUrl: string) {
+  return sendAccountEmail('signup_confirmation', toEmail, confirmationUrl)
+}
+
+export function sendPasswordResetEmail(toEmail: string, resetUrl: string) {
+  return sendAccountEmail('password_reset', toEmail, resetUrl)
 }
 
 export async function sendReviewCouponEmail(

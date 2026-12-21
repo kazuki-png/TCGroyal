@@ -2,7 +2,7 @@
 
 import { useActionState } from 'react'
 import Link from 'next/link'
-import { BRAND_NAME } from '@/lib/brand'
+import { BRAND_PURCHASE_SERVICE } from '@/lib/brand'
 import { SiteFooter } from '@/app/components/SiteFooter'
 import { SiteHeader } from '@/app/components/SiteHeader'
 import { forgotPasswordAction } from './actions'
@@ -27,7 +27,7 @@ export default function ForgotPasswordPage() {
           <h1 className="text-2xl font-bold tracking-tight text-white">
             パスワードのリセット
           </h1>
-          <p className="mt-2 text-zinc-400">{BRAND_NAME}</p>
+          <p className="mt-2 text-zinc-400">{BRAND_PURCHASE_SERVICE}</p>
         </div>
 
         <div className="rounded-2xl bg-zinc-800 border border-zinc-700 p-8">
@@ -40,10 +40,9 @@ export default function ForgotPasswordPage() {
                   </svg>
                 </div>
               </div>
-              <h2 className="mb-2 text-lg font-semibold text-white">メールを送信しました</h2>
+              <h2 className="mb-2 text-lg font-semibold text-white">再設定を受け付けました</h2>
               <p className="text-sm text-zinc-400">
-                入力いただいたメールアドレスにパスワードリセット用のリンクを送信しました。
-                メールをご確認ください。
+                登録済みのアドレスには「【{BRAND_PURCHASE_SERVICE}】パスワード再設定のご案内」が届きます。メール内のリンクから新しいパスワードを設定してください。
               </p>
               <p className="mt-2 text-xs text-zinc-600">
                 メールが届かない場合は迷惑メールフォルダをご確認ください。

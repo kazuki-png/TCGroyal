@@ -3,7 +3,7 @@
 import { Suspense, useActionState, type ReactNode } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { BRAND_NAME } from '@/lib/brand'
+import { BRAND_PURCHASE_SERVICE } from '@/lib/brand'
 import { SiteFooter } from '@/app/components/SiteFooter'
 import { SiteHeader } from '@/app/components/SiteHeader'
 import { loginAction } from './actions'
@@ -20,10 +20,13 @@ function RegisteredBanner() {
 
 function ErrorBanner() {
   const searchParams = useSearchParams()
-  if (searchParams.get('error') !== 'auth_callback_failed') return null
+  const error = searchParams.get('error')
+  if (error !== 'auth_callback_failed' && error !== 'auth_confirmation_failed') return null
   return (
-    <p className="mb-5 rounded-[16px] border border-red-300/30 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-300">
-      認証に失敗しました。もう一度お試しください。
+    <p role="alert" className="mb-5 rounded-[16px] border border-red-300/30 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-300">
+      {error === 'auth_confirmation_failed'
+        ? 'メールのリンクを確認できませんでした。最新のメールを開いてください。期限が切れている場合は、会員登録またはパスワード再設定をやり直してください。'
+        : '認証に失敗しました。もう一度お試しください。'}
     </p>
   )
 }
@@ -98,9 +101,9 @@ export default function LoginPage() {
             Login
           </p>
           <h1 className="mt-3 text-center text-2xl font-black leading-snug text-[#f6f0dc]">
-            {BRAND_NAME}のアカウントを
+            {BRAND_PURCHASE_SERVICE}
             <br />
-            お持ちの方
+            会員ログイン
           </h1>
 
           <form action={action} className="mt-7 text-left">
@@ -175,9 +178,7 @@ export default function LoginPage() {
           </div>
 
           <h2 className="text-center text-xl font-black leading-snug text-[#f6f0dc]">
-            {BRAND_NAME}のアカウントを
-            <br />
-            お持ちではない方
+            初めてご利用の方
           </h2>
           <p className="mt-3 text-center text-xs font-semibold text-[#8f8369]">
             郵送買取のご利用には登録が必要です。

@@ -1,5 +1,6 @@
 'use server'
 import { z } from 'zod'
+import { BRAND_PURCHASE_SERVICE } from '@/lib/brand'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendSignupConfirmationEmail } from '@/lib/email/send'
 import { logSafeError } from '@/lib/security/logging'
@@ -35,5 +36,5 @@ export async function registerAction(_prev: RegisterState | undefined, formData:
     logSafeError('Signup confirmation failed')
     return { error: '登録を受け付けられませんでした。時間をおいて再試行してください' }
   }
-  return { success: '確認メールを送信しました。メール内のリンクを開き、ログイン後に会員情報と本人確認書類を登録してください。登録済みの場合はログインしてください。' }
+  return { success: `初めて登録する方は「【${BRAND_PURCHASE_SERVICE}】会員登録の確認」のメールを開き、メールアドレスを確認してください。登録済みの方はログインしてください。` }
 }

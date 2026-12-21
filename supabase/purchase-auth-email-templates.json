@@ -1,0 +1,8 @@
+{
+  "mailer_subjects_confirmation": "【TCG ROYAL 郵送買取】会員登録の確認",
+  "mailer_templates_confirmation_content": "<div lang=\"ja\"><h2>TCG ROYAL 郵送買取</h2><p>会員登録を受け付けました。下のリンクからメールアドレスを確認し、会員登録を完了してください。</p><p><a href=\"{{ .ConfirmationURL }}\">メールアドレスを確認する</a></p><p>お心当たりがない場合は、リンクを開かずにこのメールを破棄してください。</p></div>",
+  "mailer_subjects_recovery": "【TCG ROYAL 郵送買取】パスワード再設定のご案内",
+  "mailer_templates_recovery_content": "<div lang=\"ja\"><h2>TCG ROYAL 郵送買取</h2><p>パスワード再設定を受け付けました。下のリンクから新しいパスワードを設定してください。</p><p><a href=\"{{ .ConfirmationURL }}\">パスワードを再設定する</a></p><p>お心当たりがない場合は、リンクを開かずにこのメールを破棄してください。</p></div>",
+  "mailer_subjects_password_changed_notification": "【TCG ROYAL 郵送買取】パスワード変更のお知らせ",
+  "mailer_templates_password_changed_notification_content": "<div lang=\"ja\"><h2>TCG ROYAL 郵送買取</h2><p>ログイン用のパスワードが変更されました。次回からは新しいパスワードでログインしてください。</p><p>ご自身で変更された場合は、お手続きは不要です。</p><p>お心当たりがない場合は、すぐにTCG ROYAL 郵送買取の公式サイトからパスワードを再設定し、サポートにご連絡ください。</p></div>"
+}

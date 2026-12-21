@@ -28,7 +28,7 @@ import {ConnectionDiagnostics} from './src/screens/ConnectionDiagnostics';
 import { SupportCasesScreen } from './src/screens/SupportCasesScreen';
 import { SupportEstimate } from './src/screens/SupportEstimate';
 import { SupabaseLogin } from './src/screens/SupabaseLogin';
-import { supabaseAuth, handleSupabaseAuthLink, supabaseAuthError } from './src/supabase-auth';
+import { supabaseAuth, handleSupabaseAuthLink, supabaseAuthError, type AuthLinkResult } from './src/supabase-auth';
 import { DEFAULT_PREVIEW_URL } from './src/remembered-access';
 import { InboxScreen } from './src/screens/InboxScreen';
 import { buildInbox, type InboxItem } from './src/inbox';
@@ -123,6 +123,8 @@ function LendingApp() {
   const [restoring, setRestoring] = useState(true);
   const [supportOpen, setSupportOpen] = useState(false);
   const [recovering, setRecovering] = useState(false);
+  const authLinkSequence = useRef(0);
+  const [authLanding, setAuthLanding] = useState<{id: number; result: AuthLinkResult} | null>(null);
 
   const [tab, setTab] = useState<'home'|'assessment'|'loans'|'inbox'|'account'>('home');
   const [state, setState] = useState<WorkflowState | null>(null);
@@ -169,7 +171,7 @@ function LendingApp() {
     let live = true;
     void (async () => {
       try { const url = await restorePreview(); if (!live) return; if (url) setAccessUrl(url); if (url || __DEV__) await reload(); }
-      catch { if (live) { setAccessUrl(getRememberedPreviewUrl() ?? DEFAULT_PREVIEW_URL); setNotice('接続を復元できませんでした。通信状態や共有URLを確認し、再度ログインしてください。'); } }
+      catch { if (live && !authLinkSequence.current) { setAccessUrl(getRememberedPreviewUrl() ?? DEFAULT_PREVIEW_URL); setNotice('接続を復元できませんでした。通信状態や共有URLを確認し、再度ログインしてください。'); } }
       finally { if (live) setRestoring(false); }
     })();
     return () => { live = false; };
@@ -185,7 +187,23 @@ function LendingApp() {
       if (event === 'SIGNED_OUT' && isSupabasePreviewConnected()) {void unregisterStatusPush(false).catch(()=>{}); clearRuntimeSession(); setState(null); setInboxAccount(null);setInboxCases([]);setReturnToInbox(false);setFocusedLoan(null); }
     }).data.subscription;
     async function open(url: string) {
-      try { if (await handleSupabaseAuthLink(url) && live) { setTab('account'); setState(null); setInboxAccount(null);setReturnToInbox(false);setFocusedLoan(null); setNotice('メールの確認が完了しました。画面の案内に沿って続けてください。'); } }
+      try {
+        const result = await handleSupabaseAuthLink(url);
+        if (!live || !result) return;
+        // A deep link can arrive while the signup form is still mounted.
+        // Start a fresh login/recovery screen, including on the same tab.
+        authLinkSequence.current++;
+        clearRuntimeSession();
+        setState(null); setInboxAccount(null); setInboxCases([]);
+        setReturnToInbox(false); setFocusedLoan(null); setAccountPage(undefined);
+        setToolsOpen(false); setSupportOpen(false);
+        setNotice(''); setError('');
+        setRecovering(result.kind === 'recovery');
+        setAuthLanding({ id: authLinkSequence.current, result });
+        setTab('account');
+        scrollPositions.current.account = 0;
+        requestAnimationFrame(() => scroll.current?.scrollTo({y:0,animated:false}));
+      }
       catch (cause) { if (live) setError(supabaseAuthError(cause)); }
     }
     const links = Linking.addEventListener('url', event => { void open(event.url); });
@@ -226,6 +244,7 @@ function LendingApp() {
     try { await reload(); } catch (cause) { setError(cause instanceof Error ? cause.message : '情報を更新できません。'); } finally { setBusy(false); }
   }
   function switchTab(next: typeof tab) {
+    if (next !== 'account') setAuthLanding(null);
     if(!state&&next!=='account')setGuestCard(null);
     if(next==='assessment'){setApplyRequest(value=>value+1);scrollPositions.current.assessment=0;}
     setTab(next);setAccountPage(undefined);setReturnToInbox(false); setError(''); setNotice(''); if (next === 'inbox' && state) void refresh(); requestAnimationFrame(()=>scroll.current?.scrollTo({y:scrollPositions.current[next]??0,animated:false}));
@@ -256,10 +275,11 @@ function LendingApp() {
       {notice ? <Text accessibilityLiveRegion="polite" style={styles.success}>{notice}</Text> : null}
       {!state && (busy || restoring) && <ActivityIndicator accessibilityLabel="接続を確認中" color={colors.gold} />}
       {!state && tab==='home'&&!recovering?<View style={styles.card}><Text style={styles.title}>カードを選んで申し込む</Text><Text style={styles.body}>名前・型番・写真からカードを探し、複数枚まとめて査定を依頼できます。</Text><Action label="申し込みを始める" onPress={()=>switchTab('assessment')}/><Text style={styles.muted}>査定依頼 → カードの現物確認 → 正式な条件の確認。契約にはログインと本人確認が必要です。</Text></View>:!state&&tab==='assessment'&&!recovering?<GuestAssessment onLogin={card=>{setGuestCard(card??null);switchTab('account')}}/>:!state && <>
-        <Text style={styles.muted}>{supportOpen && !recovering ? '登録カードが見つからない場合も、PSA10のカードはサポートへ相談できます。' : tab === 'assessment' ? 'カードの査定・申込にはログインが必要です。' : tab === 'loans' ? '申込状況・返済額・返済期限を確認できます。ログインしてください。' : tab === 'inbox' ? '申込や本人確認に関するお知らせを確認できます。ログインしてください。' : '登録情報・本人確認書類を管理できます。ログインしてください。'}</Text>
+        {!authLanding && !recovering && <Text style={styles.muted}>{supportOpen ? '登録カードが見つからない場合も、PSA10のカードはサポートへ相談できます。' : tab === 'assessment' ? 'カードの査定・申込にはログインが必要です。' : tab === 'loans' ? '申込状況・返済額・返済期限を確認できます。ログインしてください。' : tab === 'inbox' ? '申込や本人確認に関するお知らせを確認できます。ログインしてください。' : '登録情報・本人確認書類を管理できます。ログインしてください。'}</Text>}
         {supportOpen && !recovering ? <><SupportEstimate onLogin={()=>setSupportOpen(false)}/><Action label="ログインへ戻る" onPress={() => setSupportOpen(false)}/></> : <>
-        {!recovering && <Action label="個別見積もりを相談" onPress={() => setSupportOpen(true)}/>}
-        <SupabaseLogin accessUrl={accessUrl} onConnected={async()=>{await reload();if(guestCard)setTab('assessment')}} disabled={busy || restoring} onBusyChange={setBusy} recovering={recovering} onRecovered={() => setRecovering(false)}/>
+        {!recovering && !authLanding && <Action label="個別見積もりを相談" onPress={() => setSupportOpen(true)}/>}
+        <SupabaseLogin key={authLanding?.id} confirmation={authLanding?.result.kind === 'confirmed' ? authLanding.result : undefined}
+          accessUrl={accessUrl} onConnected={async()=>{await reload();if(guestCard)setTab('assessment')}} disabled={busy || restoring} onBusyChange={setBusy} recovering={recovering} onRecovered={() => {setRecovering(false);setAuthLanding(null)}}/>
         </>}
       </>}
       {state&&tab==='home'&&<HomeScreen onPageChange={()=>scroll.current?.scrollTo({y:0,animated:false})} state={state} items={transactions} now={now} banner={<HomeBanners active={!toolsOpen}/>} draftCount={collateralQuantity(draft.items)} onApply={()=>switchTab('assessment')} onTransactions={()=>{switchTab('loans');setFocusedLoan(null)}} onOpen={(id,panel)=>{setLoanEntry(panel?{id,panel}:null);switchTab('loans');setFocusedLoan(id);requestAnimationFrame(()=>scroll.current?.scrollTo({y:0,animated:false}))}} onIdentity={()=>{switchTab('account');setAccountPage('identity')}} onInbox={()=>switchTab('inbox')} notices={inbox}/>}

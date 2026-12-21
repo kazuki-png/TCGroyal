@@ -38,30 +38,42 @@ export async function confirmedSupabaseUser() {
 }
 export async function signupWithConfirmation(email: string, password: string) {
   const response = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_PUBLISHABLE_KEY } });
-  if (!response.ok || (await response.json()).mailer_autoconfirm !== false) throw Error('新規登録のメール確認設定を確認中です。時間をおいてお試しください。');
+  if (!response.ok || (await response.json()).mailer_autoconfirm !== false) throw Error('現在、会員登録を受け付けられません。確認メールは送信されていません。時間をおいてお試しください。');
   // Email confirmation only: no browser-specific verifier is needed. Do not
   // consume the emailed session; the user signs in with their password afterward.
   const signupClient=Platform.OS==='web'?createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,flowType:'implicit',storageKey:'tcg-signup-confirmation'}}):supabaseAuth;
   const result = await signupClient.auth.signUp({ email, password, options: { emailRedirectTo: AUTH_REDIRECT_URL } });
   if (result.error) throw result.error;
 }
-export async function handleSupabaseAuthLink(value: string) {
+export type AuthLinkResult =
+  | { kind: 'confirmed'; email?: string }
+  | { kind: 'recovery' };
+
+export async function handleSupabaseAuthLink(value: string): Promise<AuthLinkResult | false> {
   const url = new URL(value);
   const expected = new URL(AUTH_REDIRECT_URL);
   if (url.protocol !== expected.protocol || url.host !== expected.host || url.pathname !== expected.pathname || url.username || url.password) return false;
   if(Platform.OS==='web'){
     const fragment=new URLSearchParams(url.hash.slice(1));
     if(fragment.has('error')){window.history.replaceState(null,'',AUTH_REDIRECT_URL);throw Error('確認リンクが無効か期限切れです。もう一度お試しください。')}
-    if(fragment.get('type')==='signup'&&fragment.has('access_token')){window.history.replaceState(null,'',AUTH_REDIRECT_URL);return true}
+    if (fragment.get('type') === 'signup' && fragment.get('access_token')) {
+      window.history.replaceState(null, '', AUTH_REDIRECT_URL);
+      // Only display confirmation. Never use fragment data as a signed-in account.
+      return { kind: 'confirmed' };
+    }
   }
   if (Platform.OS === 'web' && !url.searchParams.has('code') && !url.searchParams.has('error')) return false;
   if (url.searchParams.has('error')) throw Error('確認リンクが無効か期限切れです。もう一度お試しください。');
   const code = url.searchParams.get('code');
   if (!code || code.length > 4096 || url.hash) throw Error('認証リンクが不正です。メールを送信した端末でリンクを開いてください。');
-  const { error } = await supabaseAuth.auth.exchangeCodeForSession(code);
-  if (Platform.OS === 'web') window.history.replaceState(null, '', AUTH_REDIRECT_URL);
-  if (error) throw error;
-  return true;
+  try {
+    const { data, error } = await supabaseAuth.auth.exchangeCodeForSession(code);
+    if (error) throw error;
+    if ('redirectType' in data && data.redirectType === 'recovery') return { kind: 'recovery' };
+    return { kind: 'confirmed', email: data.user.email };
+  } finally {
+    if (Platform.OS === 'web') window.history.replaceState(null, '', AUTH_REDIRECT_URL);
+  }
 }
 export function supabaseAuthError(error: unknown) {
   const code = (error as { code?: string })?.code;

@@ -45,3 +45,4 @@ GoogleService-Info.plist
 
 # Private Preview release signing credentials; never commit or distribute.
 /.signing-preview/
+/supabase/.temp/

@@ -1,0 +1,18 @@
+{
+  // Supabase CLI v3 only. The lending Preview project is separate from postal purchase.
+  "project_id": "lending-preview-emails",
+  "auth": {
+    "email": {
+      "template": {
+        "confirmation": {
+          "subject": "【TCG ROYAL 融資サービス】メールアドレスの確認",
+          "content_path": "./supabase/templates/confirmation.html"
+        },
+        "recovery": {
+          "subject": "【TCG ROYAL 融資サービス】パスワードの再設定",
+          "content_path": "./supabase/templates/recovery.html"
+        }
+      }
+    }
+  }
+}

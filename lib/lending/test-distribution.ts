@@ -1,8 +1,8 @@
 export const TEST_APK = {
-  version: '1.33.0',
-  fileName: 'TCG-ROYAL-Preview-v1.33.0-arm64-20261219-r2.apk',
-  sizeBytes: 32849133,
-  sha256: 'a5e1c7d1cc442b0b0a80b8d68deba251d480bc181bb530e0cdcd62e2c679eee2',
+  version: '1.33.1',
+  fileName: 'TCG-ROYAL-Preview-v1.33.1-arm64-20261221.apk',
+  sizeBytes: 32850749,
+  sha256: '6891c260696a617fb6c7f3d59231df57171db834bebc1aeac6a371399abb3df4',
 } as const;
 
 // A finite, private-object link. Never mint an anonymous permanent download capability.

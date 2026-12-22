@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "review:capture": "node scripts/ui-review/build.mjs && node --import tsx scripts/ui-review/capture.mjs && node scripts/ui-review/contact.mjs",
+    "review:queue": "node scripts/ui-review/queue.mjs",
     "dev": "next dev --hostname 127.0.0.1",
     "build": "node scripts/build-lending-web.mjs && next build",
     "start": "next start",
@@ -48,7 +50,9 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.3",
     "jsdom": "^27.0.1",
+    "playwright-core": "^1.60.0",
     "tailwindcss": "^4",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vite": "^8.0.10",
     "vitest": "4.1.11"

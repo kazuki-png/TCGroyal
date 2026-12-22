@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>画面レビュー | TCG ROYAL 融資</title>
+<style>
+*{box-sizing:border-box}html{--ink:#192f42;--muted:#596e7d;--line:#dae2e7;--accent:#07695c;--active:#e5f4ef;--bg:#f5f7f9;--soft:#eef2f5}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Sans","Yu Gothic UI",sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}button,select{cursor:pointer}button{border:0;padding:0;background:none;font-weight:600}
+button:disabled{cursor:default;opacity:.4}button:hover:not(:disabled){color:var(--accent)}:focus-visible{outline:3px solid #3e9888;outline-offset:2px}
+h1,h2,h3,p{margin:0}h1{font-size:25px;letter-spacing:.02em}h2{font-size:19px}h3{font-size:14px}small,time,.muted{font-size:12px;color:var(--muted)}[hidden]{display:none!important}
+header{background:#fff;display:flex;align-items:center;gap:18px;height:68px;padding:0 32px;border-bottom:1px solid var(--line)}
+.brand{font-size:16px;letter-spacing:.14em;font-weight:750}.service{border-left:1px solid var(--line);padding-left:18px;font-size:13px}
+#stamp{margin-left:auto;color:var(--muted);font-size:12px}.layout{display:grid;grid-template-columns:218px 1fr;max-width:1900px;margin:auto}
+nav{padding:28px 16px;background:white;border-right:1px solid var(--line);height:calc(100dvh - 68px);position:sticky;top:0;overflow:auto}
+nav p{padding:6px 12px 10px;color:var(--muted);font-size:12px;font-weight:600}
+nav button{display:flex;align-items:center;justify-content:space-between;width:100%;gap:12px;padding:9px 12px;border-radius:7px;font-size:13px;font-weight:500}
+nav button:hover,.ghost:hover{background:var(--soft)}nav button[aria-pressed=true]{background:var(--active);color:var(--accent);font-weight:700}
+nav span{font-variant-numeric:tabular-nums;font-size:12px;color:var(--muted)}nav footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding:16px 10px;margin-top:20px}
+main{min-width:0;padding:30px clamp(18px,2.6vw,48px) 64px}.bar,.tools,.flex,.actions{display:flex;align-items:center;gap:10px}.bar{justify-content:space-between;flex-wrap:wrap}.tools{margin:20px 0 24px;flex-wrap:wrap}
+input,select,textarea,.ghost{border:1px solid #cfd9df;border-radius:8px;background:white;padding:9px 12px;font-size:13px}
+input{width:230px;min-height:40px}.search{display:flex;align-items:center;position:relative}.search svg{position:absolute;left:12px;stroke:var(--muted)}.search input{padding-left:37px}
+#count{font-weight:500;font-size:14px;margin-left:10px;color:var(--muted)}
+.tabs{display:flex;gap:20px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:22px 0 17px}
+.tabs button{border-bottom:2px solid transparent;padding:6px 0 10px;color:var(--muted);font-weight:500;font-size:13px}
+.tabs button[aria-pressed=true]{color:var(--accent);font-weight:bold;border-color:var(--accent)}
+#gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(236px,100%),1fr));gap:20px;align-items:stretch}
+.card{display:flex;min-width:0;flex-direction:column;text-align:left;border:1px solid var(--line);border-radius:13px;background:white;overflow:hidden;box-shadow:0 2px 4px #21384c04;transition:box-shadow .15s,border .15s}
+.card:hover{border-color:#7eaea4;box-shadow:0 5px 15px #21384c10}
+.capture{position:relative;width:100%;display:flex;justify-content:center;background:#e8edf1;padding:16px 14px}
+.capture img{width:76%;max-width:226px;aspect-ratio:390/844;height:auto;border:1px solid #d6dee5;border-radius:9px;box-shadow:0 2px 6px #19334e0e}
+.tag,.pages{border-radius:5px;padding:2px 7px;font-weight:600;font-size:11px;white-space:nowrap;color:var(--accent);background:var(--active)}
+.pages{position:absolute;bottom:10px;right:10px;background:#203647e8;color:#fff}.high{background:#fff1e0;color:#914916}.pending{color:#1a5b94;background:#e7f1fc}
+.caption{padding:14px 16px 16px;width:100%}.caption .flex{justify-content:space-between}.caption h3{margin:3px 0 6px;font-size:15px}
+.caption p{font-size:12px;font-weight:400;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.75}
+.caption .link{color:var(--accent);display:block;margin-top:10px;font-size:12px}
+#message{padding:18px 0;color:var(--muted)}#groups{display:none}
+dialog{padding:0;border:0;width:min(990px,96vw);max-width:none;max-height:94dvh;color:inherit;background:#fff;border-radius:16px;box-shadow:0 18px 80px #101e3233}
+dialog::backdrop{background:#0d213575}body:has(dialog[open]){overflow:hidden}
+.dialogbar{padding:15px 23px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:1}
+.dialogbar button{font-size:14px;min-width:36px;height:36px;border-radius:7px}#close{font-size:23px}
+.detail{display:grid;grid-template-columns:minmax(305px,47%) 1fr;height:min(81dvh,910px)}
+.viewer{background:#e8edf1;overflow:auto;text-align:center;padding:12px 0 22px}
+.viewer .actions{justify-content:center;margin-bottom:12px;position:sticky;top:0}.viewer button{background:#fff;padding:7px 12px;border-radius:7px;font-size:13px}
+#preview{display:block;max-width:95%;width:390px;margin:auto;height:auto;border-radius:9px;box-shadow:0 2px 9px #20324417}
+.editor{overflow:auto;padding:24px 28px}.editor p{white-space:pre-wrap;overflow-wrap:anywhere}.editor section{margin-bottom:24px}
+#finding{border-left:3px solid #71a89c;background:#f2f8f7;padding:14px 16px;margin-top:10px;border-radius:0 6px 6px 0}
+textarea{width:100%;margin-top:10px;display:block;resize:vertical;min-height:108px;font-size:15px;line-height:1.6}
+.primary{background:var(--accent);color:white;padding:10px 20px;border-radius:8px;font-size:14px}.primary:hover:not(:disabled){background:#07554c;color:white}
+form .bar{margin-top:12px}#status{color:var(--accent);font-size:13px;margin-top:10px}article{padding:14px 0;border-top:1px solid var(--line)}article p{margin-top:7px}article small{display:block;margin-top:8px}
+#compare{color:var(--accent);padding:6px 0}
+@media(max-width:920px){.layout{display:block}nav{display:none}#groups{display:block}header{padding:0 18px}main{padding-top:20px}#gallery{gap:14px;grid-template-columns:repeat(auto-fill,minmax(209px,1fr))}}
+@media(max-width:680px){
+header{height:56px;gap:10px}.brand{font-size:14px}.service{display:none}#stamp{font-size:11px}main{padding:18px 12px 45px}h1{font-size:21px}
+.tools{gap:8px;margin:14px 0}.tools>*{flex:1}input{width:100%}input,select{min-width:0;font-size:14px}#groups{min-width:132px;max-width:46%}
+.tabs{gap:14px;margin-top:14px}.tabs button{font-size:12px}#gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.capture{padding:8px}.capture img{width:100%;border-radius:6px}.caption{padding:10px}.caption h3{font-size:13px}.caption .flex{align-items:start;gap:4px;flex-wrap:wrap}.caption small{font-size:10px}
+dialog{width:100vw;height:100dvh;max-height:100dvh;border-radius:0}.dialogbar{padding:10px 14px;flex-wrap:nowrap}.dialogbar h2{font-size:15px}.dialogbar .flex{gap:4px;flex-shrink:0}
+.detail{display:block;height:auto}.editor{padding:20px 16px;overflow:visible}.viewer{max-height:57dvh;padding:10px 0}.viewer .actions{background:#e8edf1ed;padding-bottom:6px;top:-10px}#preview{width:auto;max-width:94%;max-height:47dvh;cursor:zoom-in}#preview.zoom{max-height:none;width:94%;cursor:zoom-out}textarea{font-size:16px}
+}
+</style>
+<script src="?view=client" defer></script></head>
+<body>
+<header><span class="brand">TCG ROYAL</span><span class="service">融資サービス</span><span id="stamp"></span><button id="reload" class="ghost">更新</button></header>
+<div class="layout">
+<nav aria-label="画面グループ"><p>画面グループ</p><div id="categories"></div><footer id="device"></footer></nav>
+<main>
+<div class="bar"><h1>画面レビュー<span id="count"></span></h1><label class="search">
+<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
+<input id="query" type="search" placeholder="画面名・依頼内容で検索" aria-label="検索"></label></div>
+<div class="tools"><select id="groups" aria-label="画面グループ"></select><span class="muted">画面を選ぶと、改善案の確認と修正依頼ができます。</span></div>
+<div id="filters" class="tabs"></div>
+<p id="message" role="status">画面を読み込んでいます…</p><div id="gallery"></div>
+</main></div>
+<dialog id="detail" aria-labelledby="title">
+<div class="bar dialogbar"><div><small id="group"></small><h2 id="title"></h2></div><div class="flex"><button id="prev" class="ghost" aria-label="前の画面">←</button><button id="next" class="ghost" aria-label="次の画面">→</button><button id="close" aria-label="閉じる">×</button></div></div>
+<div class="detail">
+<div class="viewer"><div class="actions"><button id="up">↑ 上へ</button><span id="position"></span><button id="down">下へ ↓</button></div><img id="preview" alt=""></div>
+<div class="editor">
+<section><div class="bar"><h3>改善案</h3><button id="compare">変更前を見る</button></div><p id="finding"></p></section>
+<form><label for="note"><b>修正依頼</b></label>
+<textarea id="note" rows="4" required maxlength="800" placeholder="例　返済期限を金額のすぐ下に移動してください。"></textarea>
+<div class="bar"><small>個人情報は入力しないでください。</small><button class="primary" id="send">修正を依頼</button></div>
+<p id="status" role="status"></p></form>
+<div id="history"></div>
+</div></div></dialog>
+</body></html>

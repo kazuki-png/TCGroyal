@@ -1,6 +1,7 @@
 import type {ReactNode} from 'react';
 import {afterEach,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+vi.mock('../../../mobile/src/RoyalIcon',()=>({RoyalIcon:()=>null}));
 vi.mock('../../../mobile/node_modules/react/index.js',()=>vi.importActual('react'));
 vi.mock('../../../mobile/node_modules/react-native/index.js',()=>({View:({children}:{children:ReactNode})=><div>{children}</div>,Text:({children}:{children:ReactNode})=><span>{children}</span>,Image:()=>null,ActivityIndicator:()=>null,Pressable:({children,onPress,accessibilityLabel}:{children:ReactNode;onPress:()=>void;accessibilityLabel:string})=><button aria-label={accessibilityLabel} onClick={onPress}>{children}</button>}));
 vi.mock('../../../mobile/src/ui',()=>({ui:{},Field:({label,value,onChangeText}:{label:string;value:string;onChangeText:(value:string)=>void})=><input aria-label={label} value={value} onChange={e=>onChangeText(e.target.value)}/>,Button:({title,onPress,disabled}:{title:string;onPress:()=>void;disabled?:boolean})=><button onClick={onPress} disabled={disabled}>{title}</button>}));
@@ -12,12 +13,19 @@ it('lets a guest search and see a PSA10 estimate and then choose login',async()=
  const card={id:'external:123',kind:'external',name:'ピカチュウ',cardNumber:'150/XY-P',productId:'123',cardUid:null,imageUrl:null};
  api.mockImplementation(async body=>body.action==='discover'?{cards:[card]}:{estimate:{amountJpy:body.items[0].grade==='PSA10'?100000:80000}});
  const login=vi.fn();render(<GuestAssessment onLogin={login}/>);
+ expect(screen.getByText('カードの参考額を調べる')).toBeTruthy();
+ expect(screen.queryByText(/ログイン/)).toBeNull();
  fireEvent.change(screen.getByLabelText('カード名・型番'),{target:{value:'ピカチュウ'}});fireEvent.click(screen.getByText('検索する'));
- fireEvent.click(await screen.findByLabelText('ピカチュウの参考額を見る'));expect(await screen.findByText('100000')).toBeTruthy();
+ const result=await screen.findByLabelText('ピカチュウの参考額を見る');
+ expect(screen.queryByText(/ログイン/)).toBeNull();
+ fireEvent.click(result);expect(await screen.findByText('100000')).toBeTruthy();
+ expect(screen.queryByText('カードの参考額を調べる')).toBeNull();
  expect(screen.queryByText('PSA9')).toBeNull();
  expect(api.mock.calls[1][0].items[0].grade).toBe('PSA10');
  expect(login).not.toHaveBeenCalled();fireEvent.click(screen.getByText('ログイン・会員登録して申し込む'));expect(login).toHaveBeenCalledWith(card);
  fireEvent.click(screen.getByText('検索結果に戻る'));
+ expect(screen.getByText('カードの参考額を調べる')).toBeTruthy();
+ expect(screen.queryByText(/ログイン/)).toBeNull();
  expect(screen.getByLabelText('ピカチュウの参考額を見る')).toBeTruthy();
  await waitFor(()=>expect(api).toHaveBeenCalledTimes(2));
 });

@@ -4,6 +4,7 @@ import type {DiscoveryCard,DiscoverySearch} from '../../../lib/lending/discovery
 import type {BundleEstimate} from '../../../lib/lending/bundle-estimate-types';
 import {guestCatalog} from '../guest-catalog';
 import {Button,Field,ui} from '../ui';
+import {RoyalIcon} from '../RoyalIcon';
 import {LENDING_GRADE,LENDING_GRADE_ONLY} from '../../../lib/lending/grade-policy';
 import {ReferenceEstimate} from './ReferenceEstimate';
 import {useAppBack} from '../use-app-back';
@@ -23,18 +24,28 @@ export function GuestAssessment({onLogin}:{onLogin:(card?:DiscoveryCard)=>void})
   return()=>{live=false;clearTimeout(timer);controller.abort()};
  },[submitted,selected,retry,cards.length]);
  return <View style={{gap:12}}>
-  <Text style={ui.title}>カードの参考額を調べる</Text><Text style={ui.muted}>ログインせずに検索・参考額を確認できます。</Text>
+  {!selected&&<Text style={ui.title}>カードの参考額を調べる</Text>}
   {selected?<><Button title="検索結果に戻る" secondary onPress={back}/><View style={ui.card}>{selected.imageUrl&&<Image source={{uri:selected.imageUrl}} alt={selected.name} resizeMode="contain" style={{height:220,width:'100%'}}/>}<Text style={ui.title}>{selected.name}</Text><Text style={ui.muted}>{selected.cardNumber}</Text><Text style={ui.label}>{LENDING_GRADE_ONLY}</Text></View><ReferenceEstimate estimate={estimate} loading={busy} error={error} onRefresh={()=>{prepare();setRetry(value=>value+1)}}/><Button title="ログイン・会員登録して申し込む" onPress={()=>onLogin(selected)}/></>:<>
    <Field label="カード名・型番" placeholder="ピカチュウ、150/XY-P など" value={query} onChangeText={text=>{setQuery(text);setSubmitted(null);setSearched(false);setCards([]);setHasMore(false);setBusy(false);setError('')}} maxLength={100} returnKeyType="search" onSubmitEditing={()=>find()}/>
    <Button title="検索する" disabled={busy||!query.trim()} onPress={()=>find()}/>
    {busy&&<ActivityIndicator/>}{!!error&&<Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
-   {cards.map(card=><Pressable key={card.id} accessibilityRole="button" accessibilityLabel={`${card.name}の参考額を見る`} onPress={()=>{prepare();setSelected(card)}} style={[ui.card,{flexDirection:'row',alignItems:'center',gap:12}]}>{card.imageUrl&&<Image source={{uri:card.imageUrl}} alt={card.name} resizeMode="contain" style={{width:48,height:68}}/>}<View style={{flex:1}}><Text style={ui.body} numberOfLines={2}>{card.name}</Text><Text style={ui.muted}>{card.cardNumber}</Text></View></Pressable>)}
+   {cards.length>0&&<View style={{gap:10}}>
+    {cards.map(card=><Pressable key={card.id} accessibilityRole="button" accessibilityLabel={`${card.name}の参考額を見る`}
+     onPress={()=>{prepare();setSelected(card)}}
+     style={({pressed})=>[ui.card,{padding:12,flexDirection:'row',alignItems:'center',gap:12,opacity:pressed?.7:1}]}>
+     {card.imageUrl?<Image source={{uri:card.imageUrl}} alt={card.name} resizeMode="contain" style={{width:72,height:100}}/>:<View style={{width:72,height:100}}/>}
+     <View style={{flex:1,gap:6}}>
+      <Text style={[ui.title,{fontSize:15}]} numberOfLines={2}>{card.name}</Text>
+      <Text style={ui.muted}>{card.cardNumber}</Text>
+     </View>
+     <RoyalIcon name="right" size={14}/>
+    </Pressable>)}
+   </View>}
    {submitted&&!busy&&(submitted.page>1||hasMore)&&<View style={ui.row}>
     <Button title="前のページ" secondary disabled={submitted.page<=1} onPress={()=>find(submitted.page-1)}/>
     <Button title="次のページ" secondary disabled={!hasMore} onPress={()=>find(submitted.page+1)}/>
    </View>}
    {searched&&!busy&&!cards.length&&!error&&<Text style={ui.muted}>該当するカードがありません。</Text>}
-   <Button title="ログイン・会員登録" secondary onPress={()=>onLogin()}/>
   </>}
  </View>;
 }

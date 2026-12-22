@@ -13,9 +13,14 @@ export function ApplicationSummary({items,active,onRemove,onContinue,onProceed,n
  const selected=items.find(item=>item.id===expanded),estimate=reference.estimate;
  useAppBack(active&&!!selected,45,()=>{setExpanded(null);return true});
  useEffect(()=>{if(!active||!estimate)return;const timer=setTimeout(reference.refresh,Math.max(0,Date.parse(estimate.expiresAt)-Date.now())+100);return()=>clearTimeout(timer)},[active,estimate,reference.refresh]);
+ if(!items.length)return <ScrollView contentContainerStyle={{padding:20,paddingTop:48,gap:18}}>
+  {!!error&&<Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
+  <Text style={[ui.body,{textAlign:'center'}]}>カードがまだ追加されていません。</Text>
+  <Button title="カードを追加" disabled={busy} onPress={onContinue}/>
+ </ScrollView>;
  const lines=estimate?.lines??[],subtotal=lines.reduce((sum,line)=>sum+(line.amountJpy??0),0),manual=lines.filter(line=>line.amountJpy===null).length;
  const ready=!!estimate&&!reference.loading&&!reference.error;
- const total=reference.loading?'計算中…':reference.error?'取得できません':!items.length?yen(0):estimate?.amountJpy!==null&&estimate?.amountJpy!==undefined?yen(estimate.amountJpy):subtotal>0?yen(subtotal)+(manual?' ＋ 個別査定':''):'個別査定';
+ const total=reference.loading?'計算中…':reference.error?'取得できません':estimate?.amountJpy!==null&&estimate?.amountJpy!==undefined?yen(estimate.amountJpy):subtotal>0?yen(subtotal)+(manual?' ＋ 個別査定':''):'個別査定';
  const label=ready&&estimate.amountJpy===null&&subtotal>0?'算出済み小計（参考）':'融資可能額 合計（参考）';
  function valuation(item:CollateralItem){const line=lines.find(line=>line.id===item.id);return reference.loading?'評価額 計算中…':line?.valuationJpy!=null?'評価額 '+yen(line.valuationJpy):'評価額 個別査定'}
  function amount(item:CollateralItem){const line=lines.find(line=>line.id===item.id);return reference.loading?'参考額 計算中…':reference.error?'参考額 取得できません':line?.amountJpy!==null&&line?.amountJpy!==undefined?'融資可能額 '+yen(line.amountJpy):'個別査定'}
@@ -33,7 +38,6 @@ export function ApplicationSummary({items,active,onRemove,onContinue,onProceed,n
     </Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel={item.name+'を申込から削除'} disabled={busy} onPress={()=>onRemove(item.id)} style={{position:'absolute',right:0,top:0,width:36,height:36,alignItems:'center',justifyContent:'center'}}><RoyalIcon name="close" size={14} color={colors.muted}/></Pressable>
    </View>)}
-   {!items.length&&<Text style={ui.muted}>カードがまだ追加されていません。</Text>}
    {!!reference.error&&<Text accessibilityRole="alert" style={ui.muted}>{reference.error}</Text>}
    {ready&&estimate.amountJpy===null&&<Text style={ui.muted}>個別査定のカードが含まれています。</Text>}
    {form}
@@ -41,7 +45,7 @@ export function ApplicationSummary({items,active,onRemove,onContinue,onProceed,n
   <View accessibilityLabel="申込リストの操作" onLayout={event=>setActionsHeight(event.nativeEvent.layout.height)} style={{position:'absolute',bottom:0,left:0,right:0,zIndex:10,elevation:12,padding:12,gap:8,backgroundColor:colors.background+'F5',borderTopWidth:1,borderColor:colors.border}}>
    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10}}><Text style={{color:colors.muted,fontSize:11,flex:1}}>{label}</Text><Text accessibilityLiveRegion="polite" style={{color:colors.gold,fontSize:18,fontWeight:'700',flexShrink:1}}>{total}</Text></View>
    <Text style={{color:colors.muted,fontSize:12}}>評価額 合計 {reference.loading?'計算中…':estimate?.valuationJpy!=null?yen(estimate.valuationJpy):'個別査定を含む'}</Text>
-   <View style={{flexDirection:'row',gap:10}}><View style={{flex:1}}><Button title="続けて登録" secondary disabled={busy} onPress={onContinue}/></View><View style={{flex:1}}><Button title={proceedLabel} disabled={busy||!items.length||!canProceed} onPress={onProceed}/></View></View>
+   <View style={{flexDirection:'row',gap:10}}><View style={{flex:1}}><Button title="続けて登録" secondary disabled={busy} onPress={onContinue}/></View><View style={{flex:1}}><Button title={proceedLabel} disabled={busy||!canProceed} onPress={onProceed}/></View></View>
    {!!reference.error&&<Button title="参考額を再計算" secondary disabled={busy} onPress={reference.refresh}/>}
   </View>
   <Modal transparent visible={!!selected&&active} animationType="fade" onRequestClose={()=>setExpanded(null)}>

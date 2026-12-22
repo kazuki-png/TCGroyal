@@ -4,6 +4,7 @@ import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react'
 import type {CollateralItem} from '@/lib/lending/collateral-types'
 vi.mock('../../../mobile/node_modules/react/index.js',()=>vi.importActual('react'))
 vi.mock('../../../mobile/node_modules/react-native/index.js',()=>({
+ TextInput:({accessibilityLabel,value,onChangeText}:{accessibilityLabel:string;value:string;onChangeText:(text:string)=>void})=><input aria-label={accessibilityLabel} value={value} onChange={event=>onChangeText(event.target.value)}/>,
  Modal:({children,visible}:{children:React.ReactNode;visible:boolean})=>visible?<div>{children}</div>:null,
  ScrollView:({children}:{children:React.ReactNode})=><div>{children}</div>,View:({children}:{children:React.ReactNode})=><div>{children}</div>,Text:({children}:{children:React.ReactNode})=><span>{children}</span>,
  Image:({accessible}:{accessible?:boolean})=>accessible===false?null:<span role="img" aria-label="card"/>,ActivityIndicator:()=> <span>loading</span>,Keyboard:{dismiss:vi.fn()},useWindowDimensions:()=>({width:390,fontScale:1}),
@@ -34,7 +35,24 @@ describe('camera-first lending application',()=>{
   expect(api).toHaveBeenCalledTimes(1)
   expect(api.mock.calls[0][1].body.action).toBe('quote_bundle')
  })
- it('leaves full-screen mode when opening search or the empty basket',()=>{const mode=vi.fn();render(<Harness onCameraModeChange={mode}/>);expect(mode).toHaveBeenLastCalledWith(true);fireEvent.click(screen.getByText('申込リストを確認'));expect(mode).toHaveBeenLastCalledWith(false);expect(screen.getByText('カードがまだ追加されていません。')).toBeTruthy();fireEvent.click(screen.getByText('続けて登録'));expect(mode).toHaveBeenLastCalledWith(true);fireEvent.click(screen.getByText('手動で検索'));expect(mode).toHaveBeenLastCalledWith(false)})
+ it('submits a manual query immediately without repeating it or showing photo controls in results',async()=>{
+  responses();render(<Harness/>);fireEvent.click(screen.getByText('手動で検索'))
+  fireEvent.change(screen.getByLabelText('カード名・型番で検索'),{target:{value:'ピカチュウ'}})
+  fireEvent.click(screen.getByRole('button',{name:'検索する'}))
+  expect(api).toHaveBeenCalledTimes(1)
+  await screen.findByRole('button',{name:'ピカチュウ 132/106 を確認'})
+  expect(screen.queryByText('画像をアップロード')).toBeNull()
+  expect(screen.queryByText('撮影して探す')).toBeNull()
+  expect(screen.queryByText(/OpenAI/)).toBeNull()
+  expect(screen.queryByLabelText('個別査定を依頼するカード名')).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'見つからないカードを個別査定へ'}))
+  expect(screen.getByLabelText('個別査定を依頼するカード名')).toBeTruthy()
+  await new Promise(resolve=>setTimeout(resolve,850))
+  expect(api).toHaveBeenCalledTimes(1)
+  fireEvent.change(screen.getByLabelText('カード名・型番で検索'),{target:{value:''}})
+  expect(screen.getByText('画像をアップロード')).toBeTruthy()
+ })
+ it('leaves full-screen mode when opening search or the empty basket',()=>{const mode=vi.fn();render(<Harness onCameraModeChange={mode}/>);expect(mode).toHaveBeenLastCalledWith(true);fireEvent.click(screen.getByText('申込リストを確認'));expect(mode).toHaveBeenLastCalledWith(false);expect(screen.getByText('カードがまだ追加されていません。')).toBeTruthy();expect(screen.queryByLabelText('融資希望額（円・任意）')).toBeNull();expect(screen.queryByText('申請する')).toBeNull();fireEvent.click(screen.getByText('カードを追加'));expect(mode).toHaveBeenLastCalledWith(true);fireEvent.click(screen.getByText('手動で検索'));expect(mode).toHaveBeenLastCalledWith(false)})
  it('uploads an existing image from manual search and does nothing when selection is cancelled',async()=>{
   responses();pickImage.mockResolvedValueOnce({canceled:true,assets:null}).mockResolvedValueOnce({canceled:false,assets:[{uri:'file:///existing-card.jpg'}]});render(<Harness/>);fireEvent.click(screen.getByText('手動で検索'))
   fireEvent.click(screen.getByText('画像をアップロード'));await waitFor(()=>expect(pickImage).toHaveBeenCalledTimes(1));await screen.findByText('画像をアップロード');expect(api).not.toHaveBeenCalled()
@@ -64,7 +82,7 @@ describe('camera-first lending application',()=>{
   fireEvent.click(await screen.findByRole('button',{name:'ピカチュウ 132/106 を確認'},{timeout:2500}))
   expect(api.mock.calls.filter(([,options])=>options.body?.action==='discover')).toHaveLength(1)
   expect(api.mock.calls[0][1].body.query).toBe('132/106');fireEvent.click(screen.getByText('申込に追加'));expect(screen.getByText('ピカチュウを申請に追加しました。')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button',{name:'ピカチュウを申込から削除'}));expect(screen.getByText('カードがまだ追加されていません。')).toBeTruthy();expect(screen.getByRole('button',{name:'申請する'}).hasAttribute('disabled')).toBe(true)
+  fireEvent.click(screen.getByRole('button',{name:'ピカチュウを申込から削除'}));expect(screen.getByText('カードがまだ追加されていません。')).toBeTruthy();expect(screen.queryByRole('button',{name:'申請する'})).toBeNull();expect(screen.getByText('カードを追加')).toBeTruthy()
   expect(api.mock.calls.some(([path])=>path==='/card-image')).toBe(false)
  })
 })

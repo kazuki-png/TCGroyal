@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import {colors} from '../theme';
 import { Button, Field, ui } from '../ui';
 import { supabaseAuth, signupWithConfirmation, supabaseAuthError, supabaseBearer } from '../supabase-auth';
 import { AUTH_REDIRECT_URL } from '../supabase-config';
 import { connectSupabasePreview } from '../api';
 import {useAppBack} from '../use-app-back';
-export function SupabaseLogin({ accessUrl, onConnected, disabled, onBusyChange, recovering, onRecovered, confirmation }: {
+export function SupabaseLogin({ accessUrl, onConnected, disabled, onBusyChange, recovering, onRecovered, confirmation, expiredLink }: {
+  expiredLink?: boolean;
   confirmation?: { email?: string };
   accessUrl: string; onConnected: () => Promise<void>; disabled: boolean; onBusyChange: (busy: boolean) => void; recovering: boolean; onRecovered: () => void;
 }) {
-  const [mode, setMode] = useState<'login' | 'signup' | 'sent' | 'reset'>('login');
+  const [mode, setMode] = useState<'login' | 'signup' | 'sent' | 'reset' | 'expired'>(expiredLink ? 'expired' : 'login');
   const [email, setEmail] = useState(confirmation?.email ?? ''), [password, setPassword] = useState(''), [confirm, setConfirm] = useState('');
   const [notice, setNotice] = useState(confirmation ? 'メールアドレスの確認が完了しました。ログインしてください。' : '');
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [saved, setSaved] = useState(false);
@@ -34,6 +36,13 @@ export function SupabaseLogin({ accessUrl, onConnected, disabled, onBusyChange, 
   async function checkFactors() { if (await ensureAssurance()) await finish(); }
   function changeMode(next: typeof mode) { setMode(next); setError(''); setNotice(''); setPassword(''); setConfirm(''); setFactorId(null); setOtp(''); }
   useAppBack(recovering||mode!=='login'||factorId!==null,20,()=>{if(busy||disabled)return true;if(factorId){setFactorId(null);setOtp('')}else{if(recovering)onRecovered();changeMode('login')}return true});
+  if (mode === 'expired' && !recovering) return <View style={ui.card}>
+    <Text accessibilityRole="header" style={ui.title}>確認メールの再送</Text>
+    <Text accessibilityRole="alert" style={ui.body}>確認リンクが無効か期限切れです。</Text>
+    <Text style={ui.body}>会員登録に使ったメールアドレスとパスワードをもう一度入力し、「確認メールを送信」を押してください。</Text>
+    <Button title="会員登録へ" disabled={busy || disabled} onPress={() => changeMode('signup')}/>
+    <Button title="パスワードの再設定へ" secondary disabled={busy || disabled} onPress={() => changeMode('reset')}/>
+  </View>;
   if (mode === 'sent' && !recovering) return <View style={ui.card}>
     <Text style={ui.title} accessibilityRole="header">メールをご確認ください</Text>
     <Text accessibilityLiveRegion="polite" style={ui.body}>{email.trim()} に確認メールを送信しました。メール内の「メールアドレスを確認する」を押してください。</Text>
@@ -42,7 +51,6 @@ export function SupabaseLogin({ accessUrl, onConnected, disabled, onBusyChange, 
   </View>;
   return <View style={ui.card}>
     <Text style={ui.title}>{passwordUpdated && !factorId ? 'パスワードを更新しました' : factorId ? '多要素認証' : recovering ? '新しいパスワードを設定' : mode === 'signup' ? '会員登録' : mode === 'reset' ? 'パスワードの再設定' : 'ログイン'}</Text>
-    {mode === 'login' && !recovering && !notice && !factorId && <Text style={ui.muted}>TCG ROYALのメールアドレス・パスワードでログインできます。</Text>}
     {error ? <Text accessibilityRole="alert" style={ui.error}>{error}</Text> : null}{notice ? <Text accessibilityLiveRegion="polite" style={ui.success}>{notice}</Text> : null}
     {passwordUpdated && !factorId ? <Button title="ログインして続ける" disabled={busy || disabled} onPress={() => void run(checkFactors)}/> : factorId ? <><Field label="認証アプリのコード" value={otp} onChangeText={setOtp} keyboardType="number-pad" maxLength={6} editable={!busy && !disabled}/><Button title="認証してログイン" disabled={busy || disabled || !/^\d{6}$/.test(otp)} onPress={() => void run(async () => { const result = await supabaseAuth.auth.mfa.challengeAndVerify({ factorId, code: otp }); if (result.error) throw result.error; setOtp(''); setFactorId(null); if (recovering && !passwordUpdated) setNotice('認証できました。新しいパスワードを設定してください。'); else await finish(); })}/></> : <>
       {!recovering && <Field label="メールアドレス" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" editable={!busy && !disabled}/>}
@@ -60,7 +68,15 @@ export function SupabaseLogin({ accessUrl, onConnected, disabled, onBusyChange, 
         else { if (!password) throw Error('パスワードを入力してください。'); const result = await supabaseAuth.auth.signInWithPassword({ email: address, password }); if (result.error) throw result.error; setPassword(''); setSaved(true); await checkFactors(); }
       })}/>
       {!recovering && mode === 'login' && saved && <Button title="保存済みのアカウントで接続" secondary disabled={busy || disabled} onPress={() => void run(checkFactors)}/>}
-      {!recovering && <><Button title={mode === 'signup' ? 'ログインへ戻る' : '新規会員登録'} secondary disabled={busy || disabled} onPress={() => changeMode(mode === 'signup' ? 'login' : 'signup')}/><Button title={mode === 'reset' ? 'ログインへ戻る' : 'パスワードを忘れた方'} secondary disabled={busy || disabled} onPress={() => changeMode(mode === 'reset' ? 'login' : 'reset')}/></>}
+      {!recovering && <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',columnGap:12}}>
+        {([mode === 'signup' ? 'login' : 'signup', mode === 'reset' ? 'login' : 'reset'] as const).map(target => {
+          const label = target === 'login' ? 'ログインへ戻る' : target === 'signup' ? '新規会員登録' : 'パスワードを忘れた方';
+          return <Pressable key={target} accessibilityRole="button" accessibilityLabel={label} disabled={busy || disabled} onPress={() => changeMode(target)}
+            style={({pressed}) => ({minHeight:44,justifyContent:'center',opacity:pressed || busy || disabled ? 0.6 : 1})}>
+            <Text style={{fontSize:13,color:colors.gold,textDecorationLine:'underline'}}>{label}</Text>
+          </Pressable>;
+        })}
+      </View>}
     </>}
   </View>;
 }

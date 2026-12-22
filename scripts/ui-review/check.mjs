@@ -10,7 +10,9 @@ const manifest=JSON.parse(readFileSync(dir+'manifest.json','utf8'))
 const root='https://'+reviewHost+'/lending/ui-review'
 const headers={host:reviewHost,origin:'https://'+reviewHost,'content-type':'application/json'}
 const preview={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'develop',LENDING_PREVIEW_DB_REF:'mkmkkkdserlcaycknuxp'}
-const sample=manifest.screens.find(row=>row.id==='signup')
+// Compact screens such as signup no longer need a second capture.
+const sample=manifest.screens.find((row,index)=>index>0&&row.frames.length>1)
+assert(sample,'A multi-frame screen is required to test scrolling')
 sample.previous=manifest.screens[0].frames
 const item={screen:sample.id,message:'  ',frame:sample.frames[0]}
 assert.equal(feedback(item,manifest),null)
@@ -62,8 +64,8 @@ try{
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
     await page.waitForTimeout(420)
     await page.screenshot({path:dir+'gallery-'+size.width+'.png'})
-    await page.locator('#query').fill('新規会員登録')
-    await page.getByText('新規会員登録',{exact:true}).first().click()
+    await page.locator('#query').fill(sample.title)
+    await page.getByText(sample.title,{exact:true}).first().click()
     await page.locator('#down').click()
     await page.locator('#compare').click()
     assert(await page.locator('#send').isDisabled())

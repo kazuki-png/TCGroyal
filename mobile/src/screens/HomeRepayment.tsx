@@ -12,6 +12,11 @@ export function repaymentDeadline(dueAt:string|null,now:number){
  const days=jstDay(time)-jstDay(now);
  return {date:new Date(time).toLocaleDateString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric'}),remaining:time<now?'期限超過':days===0?'本日期限':`あと${days}日`,urgent:time<now||days<=7};
 }
+export function repaymentDisplay(loan:WorkflowLoan,now:number){
+ const due=loan.due_at&&Number.isFinite(Date.parse(loan.due_at))?new Date(loan.due_at).toLocaleDateString('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'numeric',day:'numeric'}):'未設定';
+ const valid=Number.isSafeInteger(loan.payoff_jpy)&&loan.payoff_jpy>=loan.principal_jpy&&loan.principal_jpy>0;
+ return {due,amount:valid?yen(loan.payoff_jpy):'確認が必要です',deadline:repaymentDeadline(loan.due_at,now)};
+}
 export function HomeRepayment({loan,now,onOpen,onExtend}:{loan:WorkflowLoan;now:number;onOpen:()=>void;onExtend?:()=>void}){
  const due=repaymentDeadline(loan.due_at,now),valid=Number.isSafeInteger(loan.payoff_jpy)&&loan.payoff_jpy>=loan.principal_jpy&&loan.principal_jpy>0;
  const evaluated=Date.parse(loan.evaluated_at),items=loan.collateral_items??[],quantity=items.reduce((sum,item)=>sum+item.quantity,0);

@@ -22,14 +22,31 @@ describe('home repayment priority',()=>{
   const later={...loan,id:'later',principal_jpy:300000,payoff_jpy:318000,due_at:'2026-12-01T00:00:00Z'};
   const closed={...loan,id:'closed',status:'returned' as const,principal_jpy:900000};
   render(<HomeScreen state={{...state,loans:[later,closed,loan]}} items={buildTransactions([later,closed,loan],[],now)} draftCount={0} onApply={()=>{}} onTransactions={()=>{}} onOpen={open} onIdentity={()=>{}} now={now} banner={<span>BANNER</span>} onPageChange={pageChange}/>);
-  expect(screen.getByText('¥400,000')).toBeTruthy();expect(screen.queryByText('¥103,000')).toBeNull();
+  expect(screen.getByText('¥400,000')).toBeTruthy();
+  expect(screen.getByText('2026/11/5')).toBeTruthy();
+  expect(screen.getByText('¥103,000')).toBeTruthy();
+  expect(screen.queryByText('¥318,000')).toBeNull();
+  expect(screen.getByText('返済手続きを確認')).toBeTruthy();
   expect(screen.getByText('BANNER').compareDocumentPosition(screen.getByText('¥400,000'))&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  fireEvent.click(screen.getByRole('button',{name:'現在の借入額 ¥400,000、内訳を見る'}));
+  fireEvent.click(screen.getByRole('button',{name:'現在の借入額 ¥400,000、借入中 2件、次の返済期限 2026/11/5、返済額 ¥103,000、内訳を見る'}));
   expect(screen.getByText('借入の内訳')).toBeTruthy();expect(screen.queryByText('BANNER')).toBeNull();
   expect(screen.getByText('¥103,000').compareDocumentPosition(screen.getByText('¥318,000'))&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByText('返済期限 2026/11/5')).toBeTruthy();expect(screen.queryByText('¥900,000')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:/返済額 ¥103,000/}));expect(open).toHaveBeenCalledWith('loan:one','repayment');
   fireEvent.click(screen.getByRole('button',{name:'ホームに戻る'}));expect(screen.getByText('BANNER')).toBeTruthy();expect(pageChange).toHaveBeenCalledTimes(2);
+ });
+ it('skips reported payments and extensions, and avoids a zero amount for a missing payoff',()=>{
+  const repayment={...loan,id:'reported',status:'repayment_pending' as const};
+  const extension={...loan,id:'extension',requests:[{kind:'extension' as const,status:'pending',id:'ext',amount_jpy:3000,consent_terms:{}}]};
+  const later={...loan,id:'later',due_at:'2026-11-15T16:00:00Z',payoff_jpy:0};
+  const home=(loans:WorkflowLoan[])=><HomeScreen state={{...state,loans}} items={[]} draftCount={0} onApply={()=>{}} onTransactions={()=>{}} onOpen={()=>{}} onIdentity={()=>{}} now={now}/>;
+  const {rerender}=render(home([repayment,extension,later]));
+  expect(screen.getByText('2026/11/16')).toBeTruthy();
+  expect(screen.getByText('確認が必要です')).toBeTruthy();
+  expect(screen.queryByText('¥0')).toBeNull();
+  rerender(home([repayment,extension]));
+  expect(screen.getByText('入金確認中')).toBeTruthy();
+  expect(screen.queryByText('次の返済期限')).toBeNull();
  });
  it('prioritizes the nearest and overdue contracts without changing the source array',()=>{
   const loans=[{...loan,id:'missing',due_at:null},{...loan,id:'later',due_at:'2026-12-01T00:00:00Z'},{...loan,id:'ended',status:'returned' as const,due_at:'2026-10-01T00:00:00Z'},{...loan,id:'overdue',due_at:'2026-11-01T00:00:00Z'}];

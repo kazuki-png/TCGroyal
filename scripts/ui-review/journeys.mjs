@@ -1,8 +1,22 @@
+import assert from 'node:assert/strict'
+
 // Keys double as stable review identifiers. Keep them when changing UI copy.
 const pages = {profile:'プロフィール・登録情報',identity:'本人確認書類',summary:'融資・返済状況',history:'査定履歴',email:'メールアドレスの変更',password:'パスワードの変更',notifications:'通知設定',terms:'利用規約',privacy:'プライバシーポリシー',support:'お問い合わせ',delete:'退会・アカウント削除'}
 export const journeys = {
-  async guest({tab,tap,field,shot,button}){
+  async guest({tab,tap,field,shot,button,page}){
     const group='はじめての方'
+    const list=button('申込リストを確認')
+    assert.equal(await list.innerText(),'')
+    const viewport=page.viewportSize()
+    for(const width of [320,360,viewport.width]){
+      await page.setViewportSize({...viewport,width})
+      await page.waitForFunction(()=> {
+        const title=document.querySelector('h1,h2,[role="heading"]')
+        const actions=document.querySelector('[aria-label="申込リストを確認"]')
+        return title && title.scrollWidth<=title.clientWidth+1 &&
+          actions && actions.getBoundingClientRect().right<=innerWidth
+      })
+    }
     await shot('welcome','ホーム・未ログイン',group)
     await tab('申し込み')
     await shot('trial','お試し査定',group)
@@ -21,9 +35,10 @@ export const journeys = {
     await tap(/テスト環境の設定/)
     await shot('connection','テスト接続・未ログイン','テスト環境')
   },
-  async auth({tab,tap,field,shot,wait,go,fixture}){
+  async auth({tab,tap,field,shot,wait,go,fixture,button}){
     const group='会員登録・ログイン'
     await tab('マイページ')
+    assert.equal(await button('個別見積もりを相談').count(),0)
     await shot('login','ログイン',group)
     await tap('新規会員登録')
     await shot('signup','新規会員登録',group)
@@ -39,6 +54,9 @@ export const journeys = {
     await go('#error=expired')
     await wait(/確認リンクが無効/)
     await shot('expired','リンクの期限切れ',group)
+    assert.equal(await button('申し込みを始める').count(),0)
+    await tap('会員登録へ')
+    await button('確認メールを送信').waitFor()
     await go()
     await tab('マイページ')
     await tap('パスワードを忘れた方')
@@ -59,8 +77,10 @@ export const journeys = {
     await wait('多要素認証')
     await shot('mfa','多要素認証',group)
   },
-  async home({shot,tap,tab}){
+  async home({shot,tap,tab,wait}){
     const group='ホーム・お知らせ'
+    await wait('次の返済期限')
+    await wait('返済手続きを確認')
     await shot('home','ホーム・借入あり',group)
     await tap(/内訳を見る/)
     await shot('balance','借入の内訳',group)
@@ -76,7 +96,7 @@ export const journeys = {
     await tap('接続を診断する')
     await shot('diagnostics-result','接続診断の結果','テスト環境')
   },
-  async empty({shot,tap,tab,page,wait}){
+  async empty({shot,tap,tab,page,wait,button}){
     const group='利用開始時'
     await shot('start','ホーム・借入なし',group)
     await tap(/内訳を見る/)
@@ -95,6 +115,9 @@ export const journeys = {
     await shot('document','本人確認書類の送信前',group)
     await tap('前の画面に戻る')
     await tap('申込リストを確認')
+    await button('カードを追加').waitFor()
+    assert.equal(await button('申請する').count(),0)
+    assert.equal(await page.getByLabel('融資希望額（円・任意）').count(),0)
     await shot('empty-cart','申込リスト・空',group)
   },
   async apply({page,shot,tab,tap,field,button,wait,pause}){
@@ -105,10 +128,14 @@ export const journeys = {
     await tap('手動で検索')
     await shot('search','手動検索',group)
     await field('カード名・型番で検索','該当なし')
+    await tap('検索する')
     await wait(/候補がありません/)
     await shot('no-results','候補なし・個別査定',group)
     await field('カード名・型番で検索','ピカチュウ')
     await button(/マリオ.*を確認/).waitFor()
+    assert.equal(await button('画像をアップロード').count(),0)
+    assert.equal(await button('撮影して探す').count(),0)
+    await button('検索する').waitFor()
     await shot('results','検索結果',group)
     await tap(/マリオ.*を確認/)
     await pause(900)
@@ -116,6 +143,7 @@ export const journeys = {
     await tap('申込に追加')
     await button('申請する').waitFor()
     await pause(900)
+    assert.equal(await button('申込リストを確認').innerText(),'1')
     await shot('cart','申込リスト',group)
     await tap(/を拡大表示/)
     await shot('edit','カードの詳細・編集',group)
@@ -128,6 +156,7 @@ export const journeys = {
     await shot('consent','同意と申請',group)
     await tap('申請する')
     await wait('査定依頼を受け付けました')
+    assert.equal(await button('申込リストを確認').innerText(),'')
     await shot('receipt','査定依頼の受付完了',group)
   },
   async photo({page,shot,tab,tap,button}){

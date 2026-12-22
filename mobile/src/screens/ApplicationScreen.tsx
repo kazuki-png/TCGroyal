@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type ComponentRef} from 'react';
-import {ActivityIndicator,Image,Keyboard,Pressable,ScrollView,Text,View} from 'react-native';
+import {ActivityIndicator,Image,Keyboard,Pressable,ScrollView,Text,TextInput,View} from 'react-native';
 import {randomUUID} from 'expo-crypto';
 import type {DiscoveryCard,DiscoverySearch,ImageDiscoverySearch} from '../../../lib/lending/discovery-types';
 import type {CollateralItem} from '../../../lib/lending/collateral-types';
@@ -24,6 +24,7 @@ const noop=()=>{};
 export function ApplicationScreen({guestCard,consumeGuestCard,active,items,onChange,onApplied,ready,error:draftError,onNavigate=noop,onCameraModeChange=noop,onCloseCamera=noop,basketRequest=0,form,onFormChange,onBusyChange}:{guestCard?:DiscoveryCard|null;consumeGuestCard?:()=>void;active:boolean;items:CollateralItem[];onChange:(items:CollateralItem[])=>void;onApplied:()=>Promise<void>;ready:boolean;error:string;onNavigate?:()=>void;onCameraModeChange?:(fullscreen:boolean)=>void;onCloseCamera?:()=>void;basketRequest?:number;form?:ApplicationForm;onFormChange?:(patch:Partial<ApplicationForm>)=>void;onBusyChange?:(busy:boolean)=>void}){
  const [route,setRoute]=useState<Route>(guestCard?'manual':'camera'),[selected,setSelected]=useState<{card:DiscoveryCard;id:string}|null>(()=>guestCard?{card:guestCard,id:randomUUID()}:null);
  const [query,setQuery]=useState(guestCard?.name.slice(0,100)??''),[results,setResults]=useState<DiscoverySearch|null>(null);
+ const [manualExpanded,setManualExpanded]=useState(false);
  const [quantity,setQuantity]=useState('1'),[condition,setCondition]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[manual,setManual]=useState('');
  const [pendingImage,setPendingImage]=useState<string|null>(null);
@@ -50,6 +51,7 @@ export function ApplicationScreen({guestCard,consumeGuestCard,active,items,onCha
  const line=useMemo<CollateralItem|null>(()=>selected&&/^\d+$/.test(quantity)&&Number(quantity)>0?{id:selected.id,name:selected.card.name.slice(0,100),cardNumber:selected.card.cardNumber,quantity:Number(quantity),grade:LENDING_GRADE,condition,source:selected.card.kind==='external'?'snkrdunk':'catalog',productId:selected.card.productId,cardUid:selected.card.cardUid,imageUrl:selected.card.imageUrl}:null,[selected,quantity,condition]);
  const reference=useReferenceEstimate(line?[line]:[],active&&!!selected);
 
+ const searchDelay=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
  const search=useCallback(async(text:string,page=1)=>{
   cancel();const attempt=++generation.current,abort=new AbortController();controller.current=abort;
   setBusy(true);setError('');setResults(null);const timer=setTimeout(()=>abort.abort(),35000);
@@ -60,10 +62,16 @@ export function ApplicationScreen({guestCard,consumeGuestCard,active,items,onCha
  useEffect(()=>{
   if(!active||route!=='manual'||selected||picking)return;
   if(!query.trim())return;
-  const timer=setTimeout(()=>void search(query.trim()),750);
-  return()=>{clearTimeout(timer);cancel()};
+  searchDelay.current=setTimeout(()=>void search(query.trim()),750);
+  return()=>{clearTimeout(searchDelay.current);cancel()};
  },[query,active,route,selected,picking,search,cancel]);
- function editQuery(value:string){cancel();setQuery(value);setResults(null);setError('');setNotice('')}
+ function editQuery(value:string){cancel();setManualExpanded(false);setQuery(value);setResults(null);setError('');setNotice('')}
+ function submitQuery(){
+  Keyboard.dismiss();
+  if(!query.trim()||busy||picking)return;
+  clearTimeout(searchDelay.current);
+  void search(query.trim());
+ }
 
  function manualRoute(){cancel();setSelected(null);setRoute('manual');setResults(null);setError('');setNotice('');setPhoto(null)}
  async function uploadImage(){
@@ -116,6 +124,7 @@ export function ApplicationScreen({guestCard,consumeGuestCard,active,items,onCha
  if(route==='camera'&&!selected)return active?<CardCapture onCapture={uri=>void imageSearch(uri)} onManual={manualRoute} onClose={onCloseCamera} error={draftError}/>:null;
  if(route==='added'&&!selected)return <CollateralBasket key={basketRequest} notice={notice} error={draftError} active={active} items={items} form={form} onFormChange={onFormChange} onBusyChange={onBusyChange} onChange={onChange} onApplied={onApplied} onBack={cameraRoute} onReset={()=>{onChange([]);cameraRoute()}}/>;
  const showCandidates=!selected&&(route==='results'||route==='manual');
+ const compactManual=route==='manual'&&!!query.trim()&&results?.cards.length!==0&&!manualExpanded;
  return <View style={{flex:1}}><ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:20,paddingTop:24,gap:18,paddingBottom:32}}>
   {!!draftError&&<Text accessibilityRole="alert" style={ui.error}>{draftError}</Text>}
   {!!error&&<Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
@@ -125,10 +134,28 @@ export function ApplicationScreen({guestCard,consumeGuestCard,active,items,onCha
    {line&&<ReferenceEstimate {...reference} onRefresh={reference.refresh}/>}
    <Button title="申込に追加" disabled={!line||line.quantity>100} onPress={()=>{if(line)addItem(line)}}/>
   </>:<>
-   {route==='manual'?<View style={ui.card}><Field label="カード名・型番で検索" placeholder="ピカチュウ、132/106 など" value={query} onChangeText={editQuery} maxLength={100} returnKeyType="search" onSubmitEditing={()=>Keyboard.dismiss()}/><Text style={ui.muted}>キーワードを入力すると候補を検索します。</Text><Button title="撮影して探す" secondary disabled={picking} onPress={cameraRoute}/><Text style={ui.muted}>画像を選ぶとOpenAIへ送信してカード候補を検索します。本人確認書類は選択しないでください。</Text><Button title={picking?"画像を選択中…":"画像をアップロード"} secondary disabled={picking} onPress={()=>void uploadImage()}/></View>:<>{photo&&<Image alt="検索したカード画像" source={{uri:photo}} accessibilityLabel="検索したカード画像" style={{height:170,width:'100%'}} resizeMode="contain"/>}<Button title="手動で検索" secondary onPress={manualRoute}/>{!!error&&photo&&<Button title="同じ写真の結果を再確認" secondary disabled={busy} onPress={()=>void imageSearch(photo,true)}/>}</>}
+   {route==='manual'?<>
+    <View style={{flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:colors.inputBorder,borderRadius:12,backgroundColor:colors.surface}}>
+     <TextInput accessibilityLabel="カード名・型番で検索" placeholder="カード名・型番で検索" placeholderTextColor={colors.muted}
+      style={{flex:1,minWidth:0,outlineColor:colors.gold,borderRadius:10,paddingHorizontal:14,minHeight:48,color:colors.text,fontSize:16}}
+      value={query} onChangeText={editQuery} maxLength={100} returnKeyType="search" onSubmitEditing={submitQuery}/>
+     <Pressable accessibilityRole="button" accessibilityLabel="検索する" disabled={!query.trim()||busy||picking} onPress={submitQuery}
+      style={({pressed})=>({width:48,height:48,alignItems:'center',justifyContent:'center',opacity:pressed?.6:1})}>
+      <RoyalIcon name="search" size={21} color={query.trim()?colors.gold:colors.muted}/>
+     </Pressable>
+    </View>
+    {!query.trim()&&<View style={ui.row}>
+     <View style={{flex:1}}><Button title="撮影して探す" secondary disabled={picking} onPress={cameraRoute}/></View>
+     <View style={{flex:1}}><Button title={picking?"画像を選択中…":"画像をアップロード"} secondary disabled={picking} onPress={()=>void uploadImage()}/></View>
+    </View>}
+   </>:<>{photo&&<Image alt="検索したカード画像" source={{uri:photo}} accessibilityLabel="検索したカード画像" style={{height:170,width:'100%'}} resizeMode="contain"/>}<Button title="手動で検索" secondary onPress={manualRoute}/>{!!error&&photo&&<Button title="同じ写真の結果を再確認" secondary disabled={busy} onPress={()=>void imageSearch(photo,true)}/>}</>}
    {busy&&<><ActivityIndicator accessibilityLabel="カード候補を検索中" color={colors.gold}/><Text accessibilityLiveRegion="polite" style={ui.muted}>カード候補を検索しています…</Text></>}
-   {showCandidates&&results&&<>{results.partial&&<Text style={ui.error}>{results.message||'一部の候補を取得できませんでした。'}</Text>}{route==='manual'&&<Text style={ui.title}>検索結果</Text>}{!results.cards.length&&<Text style={ui.body}>候補がありません。検索語を変えるか、下から個別査定のカードを追加してください。</Text>}<View style={{gap:10}}>{results.cards.map(card=><Pressable key={card.id} accessibilityRole="button" accessibilityLabel={card.name+' '+card.cardNumber+' を確認'} style={({pressed})=>[ui.card,{width:'100%',padding:12,flexDirection:'row',alignItems:'center',gap:12,opacity:pressed?.7:1}]} onPress={()=>choose(card)}>{card.imageUrl?<Image alt={card.name} source={{uri:card.imageUrl}} accessibilityLabel={card.name} style={{height:100,width:72}} resizeMode="contain"/>:<View style={{height:100,width:72}}/>}<View style={{flex:1,gap:6}}><Text style={[ui.title,{fontSize:15}]}>{card.name}</Text><Text style={[ui.body,{fontSize:12}]}>{card.cardNumber||'型番未登録'}</Text></View><RoyalIcon name="right" size={14} color={colors.gold}/></Pressable>)}</View>{route==='manual'&&<View style={ui.row}><Button title="前のページ" secondary disabled={busy||results.page<=1} onPress={()=>void search(query.trim(),results.page-1)}/><Button title="次のページ" secondary disabled={busy||!results.hasMore} onPress={()=>void search(query.trim(),results.page+1)}/></View>}</>}
-   <View style={ui.card}><Text style={ui.title}>見つからないPSA10カードは個別査定へ</Text><Field label="個別査定を依頼するカード名" value={manual} onChangeText={setManual} maxLength={100}/><Button title="個別査定のカードを申込に追加" secondary disabled={busy||!manual.trim()} onPress={()=>{addItem({id:randomUUID(),name:manual.trim(),cardNumber:'',quantity:1,grade:LENDING_GRADE,condition:'',source:'manual',cardUid:null,productId:null});setManual('')}}/></View>
+   {showCandidates&&results&&<>{results.partial&&<Text style={ui.error}>{results.message||'一部の候補を取得できませんでした。'}</Text>}{!results.cards.length&&<Text style={ui.body}>候補がありません。検索語を変えるか、下から個別査定のカードを追加してください。</Text>}<View style={{gap:10}}>{results.cards.map(card=><Pressable key={card.id} accessibilityRole="button" accessibilityLabel={card.name+' '+card.cardNumber+' を確認'} style={({pressed})=>[ui.card,{width:'100%',padding:12,flexDirection:'row',alignItems:'center',gap:12,opacity:pressed?.7:1}]} onPress={()=>choose(card)}>{card.imageUrl?<Image alt={card.name} source={{uri:card.imageUrl}} accessibilityLabel={card.name} style={{height:100,width:72}} resizeMode="contain"/>:<View style={{height:100,width:72}}/>}<View style={{flex:1,gap:6}}><Text style={[ui.title,{fontSize:15}]}>{card.name}</Text><Text style={[ui.body,{fontSize:12}]}>{card.cardNumber||'型番未登録'}</Text></View><RoyalIcon name="right" size={14} color={colors.gold}/></Pressable>)}</View>{route==='manual'&&(results.page>1||results.hasMore)&&<View style={ui.row}><Button title="前のページ" secondary disabled={busy||results.page<=1} onPress={()=>void search(query.trim(),results.page-1)}/><Button title="次のページ" secondary disabled={busy||!results.hasMore} onPress={()=>void search(query.trim(),results.page+1)}/></View>}</>}
+   {compactManual?!!results&&<Pressable accessibilityRole="button" accessibilityLabel="見つからないカードを個別査定へ" onPress={()=>setManualExpanded(true)}
+     style={{alignSelf:'center',justifyContent:'center',minHeight:44}}>
+     <Text style={{fontSize:13,color:colors.gold,textDecorationLine:'underline'}}>見つからないカードを個別査定へ</Text>
+    </Pressable>:
+   <View style={ui.card}><Text style={ui.title}>見つからないPSA10カードは個別査定へ</Text><Field label="個別査定を依頼するカード名" value={manual} onChangeText={setManual} maxLength={100}/><Button title="個別査定のカードを申込に追加" secondary disabled={busy||!manual.trim()} onPress={()=>{addItem({id:randomUUID(),name:manual.trim(),cardNumber:'',quantity:1,grade:LENDING_GRADE,condition:'',source:'manual',cardUid:null,productId:null});setManual('')}}/></View>}
   </>}
  </ScrollView>
 

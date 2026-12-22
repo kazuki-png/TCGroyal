@@ -5,9 +5,10 @@ import {ConsentLinks} from './src/screens/ConsentLinks';
 import {Alert} from './src/alert';
 import {colors} from './src/theme';
 import {RoyalIcon} from './src/RoyalIcon';
+import {LendingWordmark} from './src/LendingWordmark';
 import {RoyalSwitch as Switch,Button} from './src/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator,  BackHandler, Linking, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Linking, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
@@ -116,6 +117,7 @@ export default function App() {
 }
 function LendingApp() {
   const insets = useSafeAreaInsets();
+  const compactHeader = useWindowDimensions().width < 360;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrollPositions=useRef<Record<string,number>>({});
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -125,6 +127,7 @@ function LendingApp() {
   const [recovering, setRecovering] = useState(false);
   const authLinkSequence = useRef(0);
   const [authLanding, setAuthLanding] = useState<{id: number; result: AuthLinkResult} | null>(null);
+  const [expiredLink, setExpiredLink] = useState(false);
 
   const [tab, setTab] = useState<'home'|'assessment'|'loans'|'inbox'|'account'>('home');
   const [state, setState] = useState<WorkflowState | null>(null);
@@ -199,12 +202,19 @@ function LendingApp() {
         setToolsOpen(false); setSupportOpen(false);
         setNotice(''); setError('');
         setRecovering(result.kind === 'recovery');
+        setExpiredLink(false);
         setAuthLanding({ id: authLinkSequence.current, result });
         setTab('account');
         scrollPositions.current.account = 0;
         requestAnimationFrame(() => scroll.current?.scrollTo({y:0,animated:false}));
       }
-      catch (cause) { if (live) setError(supabaseAuthError(cause)); }
+      catch (cause) {
+        if (!live) return;
+        const message = supabaseAuthError(cause);
+        const code = (cause as {code?: string})?.code;
+        setExpiredLink(code === 'otp_expired' || code === 'flow_state_not_found' || message.startsWith('確認リンクが無効'));
+        setError(message);
+      }
     }
     const links = Linking.addEventListener('url', event => { void open(event.url); });
     void Linking.getInitialURL().then(url => { if (url && live) void open(url); });
@@ -244,6 +254,7 @@ function LendingApp() {
     try { await reload(); } catch (cause) { setError(cause instanceof Error ? cause.message : '情報を更新できません。'); } finally { setBusy(false); }
   }
   function switchTab(next: typeof tab) {
+    setExpiredLink(false); setSupportOpen(false);
     if (next !== 'account') setAuthLanding(null);
     if(!state&&next!=='account')setGuestCard(null);
     if(next==='assessment'){setApplyRequest(value=>value+1);scrollPositions.current.assessment=0;}
@@ -258,10 +269,12 @@ function LendingApp() {
     setTab('home');setApplyRequest(0);setReturnToInbox(false); setBusy(false);
   }
   function openInboxItem(item: InboxItem) { switchTab(item.target);setReturnToInbox(true); setFocusedLoan(item.loanId?`loan:${item.loanId}`:item.caseId?`case:${item.caseId}`:null); }
+  const showLinkHelp = !state && !recovering && expiredLink && !!error;
+  const showGuestSupport = !recovering && !authLanding && !showLinkHelp && (tab === 'loans' || tab === 'inbox');
   return <KeyboardAvoidingView style={[styles.screen, { paddingTop: insets.top }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <StatusBar style="dark" />
-    <View style={styles.header}>
-      <Text accessibilityRole="header" style={{color:colors.text,fontSize:21,fontWeight:'700',letterSpacing:2}}>TCG ROYAL</Text>
+    <View style={[styles.header,compactHeader&&{paddingHorizontal:12,gap:6}]}>
+      <LendingWordmark compact={compactHeader}/>
       <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
       {process.env.EXPO_PUBLIC_LENDING_CHANNEL!=='production'&&<Pressable accessibilityRole="button" accessibilityLabel="テスト環境の設定と機能を開く" disabled={busy} onPress={() => setToolsOpen(true)} style={styles.environment}>
         <View style={styles.environmentDot}/><Text maxFontSizeMultiplier={1.3} style={styles.badge}>テスト環境</Text>
@@ -270,15 +283,15 @@ function LendingApp() {
       </View>
     </View>
     {!(state&&(tab==='assessment'||tab==='inbox'))&&<ScrollView ref={scroll} onScroll={event=>{scrollPositions.current[tab]=event.nativeEvent.contentOffset.y}} scrollEventThrottle={100} contentContainerStyle={[styles.content,tab==='home'&&styles.homeContent]} keyboardShouldPersistTaps="handled" refreshControl={state?<RefreshControl refreshing={busy} onRefresh={() => void refresh()} tintColor={colors.gold} />:undefined}>
-      {tab==='home'&&!state&&<HomeBanners active={!toolsOpen}/>}
-      {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+      {tab==='home'&&!state&&!showLinkHelp&&<HomeBanners active={!toolsOpen}/>}
+      {error && !showLinkHelp ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       {notice ? <Text accessibilityLiveRegion="polite" style={styles.success}>{notice}</Text> : null}
       {!state && (busy || restoring) && <ActivityIndicator accessibilityLabel="接続を確認中" color={colors.gold} />}
-      {!state && tab==='home'&&!recovering?<View style={styles.card}><Text style={styles.title}>カードを選んで申し込む</Text><Text style={styles.body}>名前・型番・写真からカードを探し、複数枚まとめて査定を依頼できます。</Text><Action label="申し込みを始める" onPress={()=>switchTab('assessment')}/><Text style={styles.muted}>査定依頼 → カードの現物確認 → 正式な条件の確認。契約にはログインと本人確認が必要です。</Text></View>:!state&&tab==='assessment'&&!recovering?<GuestAssessment onLogin={card=>{setGuestCard(card??null);switchTab('account')}}/>:!state && <>
-        {!authLanding && !recovering && <Text style={styles.muted}>{supportOpen ? '登録カードが見つからない場合も、PSA10のカードはサポートへ相談できます。' : tab === 'assessment' ? 'カードの査定・申込にはログインが必要です。' : tab === 'loans' ? '申込状況・返済額・返済期限を確認できます。ログインしてください。' : tab === 'inbox' ? '申込や本人確認に関するお知らせを確認できます。ログインしてください。' : '登録情報・本人確認書類を管理できます。ログインしてください。'}</Text>}
-        {supportOpen && !recovering ? <><SupportEstimate onLogin={()=>setSupportOpen(false)}/><Action label="ログインへ戻る" onPress={() => setSupportOpen(false)}/></> : <>
-        {!recovering && !authLanding && <Action label="個別見積もりを相談" onPress={() => setSupportOpen(true)}/>}
-        <SupabaseLogin key={authLanding?.id} confirmation={authLanding?.result.kind === 'confirmed' ? authLanding.result : undefined}
+      {!state && tab==='home'&&!recovering&&!showLinkHelp?<View style={styles.card}><Text style={styles.title}>カードを選んで申し込む</Text><Text style={styles.body}>名前・型番・写真からカードを探し、複数枚まとめて査定を依頼できます。</Text><Action label="申し込みを始める" onPress={()=>switchTab('assessment')}/><Text style={styles.muted}>査定依頼 → カードの現物確認 → 正式な条件の確認。契約にはログインと本人確認が必要です。</Text></View>:!state&&tab==='assessment'&&!recovering&&!showLinkHelp?<GuestAssessment onLogin={card=>{setGuestCard(card??null);switchTab('account')}}/>:!state && <>
+        {showGuestSupport && <Text style={styles.muted}>{supportOpen ? '登録カードが見つからない場合も、PSA10のカードはサポートへ相談できます。' : tab === 'loans' ? '申込状況・返済額・返済期限を確認できます。ログインしてください。' : '申込や本人確認に関するお知らせを確認できます。ログインしてください。'}</Text>}
+        {supportOpen && showGuestSupport ? <><SupportEstimate onLogin={()=>setSupportOpen(false)}/><Action label="ログインへ戻る" onPress={() => setSupportOpen(false)}/></> : <>
+        {showGuestSupport && <Action label="個別見積もりを相談" onPress={() => setSupportOpen(true)}/>}
+        <SupabaseLogin key={showLinkHelp ? 'expired' : authLanding?.id} expiredLink={showLinkHelp} confirmation={authLanding?.result.kind === 'confirmed' ? authLanding.result : undefined}
           accessUrl={accessUrl} onConnected={async()=>{await reload();if(guestCard)setTab('assessment')}} disabled={busy || restoring} onBusyChange={setBusy} recovering={recovering} onRecovered={() => {setRecovering(false);setAuthLanding(null)}}/>
         </>}
       </>}
@@ -337,7 +350,7 @@ const styles = StyleSheet.create({
   toolsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, borderBottomWidth: 1, borderColor: colors.border },
   close: { minHeight: 52, minWidth: 64, justifyContent: 'center', alignItems: 'center' },
   screen: { flex: 1, backgroundColor: colors.background }, content: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 32, gap: 20 },
-  homeContent:{paddingHorizontal:16,paddingTop:12,paddingBottom:20,gap:10},brandLogo:{width:150,height:43,flexShrink:1},
+  homeContent:{paddingHorizontal:16,paddingTop:12,paddingBottom:20,gap:10},
   title: { color: colors.text, fontSize: 19, fontWeight: '700' }, badge: { color: colors.gold, fontSize: 12, fontWeight: '700' },
   card: { backgroundColor: colors.surface, borderRadius: 20, borderColor: colors.border, borderWidth: 1, padding: 20, gap: 14 },
   body: { color: colors.text, fontSize: 14, lineHeight: 23 }, muted: { color: colors.muted, fontSize: 12, lineHeight: 21 },

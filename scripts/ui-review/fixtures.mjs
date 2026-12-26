@@ -18,11 +18,11 @@ function loan(status,i){
   const amount = status==='repayment_pending'?40000:100000
   const rows = i%2?[items[1]]:items
   return {id:'a'+String(i).padStart(7,'0')+'-0000-4000-8000-000000000001', version:1, status, cert_number:null,card_name:rows[0].name,card_number:rows[0].cardNumber,
-    requested_jpy:amount,offered_jpy:amount,principal_jpy:funded?amount:0,monthly_rate_bps:200,due_at:funded?day(status==='active'?5:14):null,
-    funded_at:funded?day(-86):null,created_at:day(-90),evaluated_at:day(0),payoff_jpy:funded?amount*1.06:0,
+    requested_jpy:status==='forfeited'?130000:amount,offered_jpy:amount,principal_jpy:status==='forfeited'?0:funded?amount:0,monthly_rate_bps:200,due_at:funded?day(status==='active'?5:status==='forfeited'?-6:14):null,
+    funded_at:funded?day(status==='forfeited'?-97:-86):null,created_at:day(status==='forfeited'?-100:-90),evaluated_at:day(0),payoff_jpy:['active','repayment_pending'].includes(status)?amount*1.06:0,
     terms:funded||['offered','accepted'].includes(status)?{version:1,principalJpy:amount,monthlyRateBps:200,termMonths:3,feesJpy:0,documentVersion:'demo'}:null,
-    collateral_items:rows,terms_accepted_at:funded?day(-87):null,events:[{action:'apply',to_status:'submitted',version:0,created_at:day(-90)},
-      {action:status,to_status:status,version:1,created_at:day(-i/2-0.01)}],ledger:[],requests:[]}
+    collateral_items:rows,terms_accepted_at:funded?day(status==='forfeited'?-98:-87):null,events:[{action:'apply',to_status:'submitted',version:0,created_at:day(status==='forfeited'?-100:-90)},
+      {action:status,to_status:status,version:1,created_at:day(-i/2-0.01)}],ledger:status==='forfeited'?[{id:'demo-fund',kind:'disbursement',amount_jpy:amount,created_at:day(-97)},{id:'demo-close',kind:'forfeiture',amount_jpy:amount,created_at:day(-4.01)}]:[],requests:[]}
 }
 function support(status,i){
   return {id:'case-'+i,reference:'TR-DEMO0000000'+i,user_id:user.id,source:'app',reason:'other',card_name:cards[0].name,

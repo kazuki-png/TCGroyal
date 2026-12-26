@@ -139,7 +139,12 @@ export const journeys = {
     await shot('results','検索結果',group)
     await tap(/マリオ.*を確認/)
     await pause(900)
+    await wait('融資可能額')
+    await wait('評価額')
     await shot('card','カードの選択・参考額',group)
+    await tap(/マリオ.*を拡大表示/)
+    await shot('card-photo','選択したカードの拡大',group)
+    await tap('拡大画像を閉じる')
     await tap('申込に追加')
     await button('申請する').waitFor()
     await pause(900)
@@ -170,24 +175,42 @@ export const journeys = {
     await button(/マリオ.*を確認/).waitFor()
     await shot('matched','画像検索の候補','申し込み')
   },
-  async loans({tab,tap,shot,loanNames,page}){
+  async loans({tab,tap,shot,loanNames,page,button,wait}){
     const group='取引状況'
     await tab('取引状況')
     await shot('transactions','取引一覧',group)
-    for(const [id,name] of Object.entries({attention:'対応が必要',progress:'進行中',completed:'返却・終了'})){
-      await tap(new RegExp('^'+name+' '))
-      await shot(id,name,group)
-    }
+    assert.equal(await button(/契約 a0000008/).count(),0)
+    await button(/契約 a0000001/).waitFor()
+    await tap('過去の借り入れも表示')
+    await button(/契約 a0000008/).waitFor()
+    await shot('completed','過去の借り入れを含む取引一覧',group)
+    await tap(/^契約 a0000008/)
+    await tap('前の画面に戻る')
+    await tap('進行中のみ表示')
+    assert.equal(await button(/契約 a0000008/).count(),0)
     for(const [i,[status,label]] of Object.entries(loanNames).entries()){
       await tab('マイページ')
       await tap('融資・返済状況')
-      await page.getByText(new RegExp('契約 a'+String(i).padStart(7,'0')+'$')).locator('..').getByRole('button').click()
+      if(['returned','forfeited','rejected','cancelled'].includes(status))await tap('過去の借り入れも表示')
+      await tap(new RegExp('^契約 a'+String(i).padStart(7,'0')))
+      if(status==='forfeited'){
+        await wait('借入額')
+        await wait('¥100,000')
+        assert.doesNotMatch(await page.locator('body').innerText(),/個別見積もり|申込希望額|返済必要額|130,000/)
+      }
       await shot('loan-'+status,label,'契約・返却')
       if(status==='active'){
-        for(const [id,name] of Object.entries({terms:'契約条件を見る',repay:'返済手続きを確認',extend:'期限の延長を確認',extra:'追加借入を相談',timeline:'手続き履歴を見る'})){
+        for(const [id,name] of Object.entries({terms:'契約条件を見る',repay:'返済する',extend:'期限の延長を確認',extra:'追加借入を相談',timeline:'手続き履歴を見る'})){
           await tap(name)
           if(['repay','extend'].includes(id))await page.getByText(/106,000|6,000/).first().waitFor()
           await shot(id,name,'返済・手続き')
+          if(id==='repay'){
+            await tap('振込日を選択 2026-12-22')
+            await shot('transfer-date','振込日の選択','返済・手続き')
+            await tap('2026-12-21')
+            await button('振込日を選択 2026-12-21').waitFor()
+          }
+          if(id==='extend')await wait('元本の返済は含みません。')
           await tap('取引詳細に戻る')
         }
       }
@@ -197,20 +220,39 @@ export const journeys = {
       }
       if(status==='offered'){
         await tap('融資条件を確認する')
+        await wait('満期返済予定額')
+        await wait('融資実行日から3か月')
         await shot('accept','融資条件への同意','契約・返却')
       }
     }
   },
-  async cases({tab,tap,shot,caseNames,page,wait}){
+  async cases({tab,tap,shot,caseNames,page,wait,fixture,button}){
     for(const [i,[status,label]] of Object.entries(caseNames).entries()){
       await tab('マイページ')
       await tap('融資・返済状況')
-      await page.getByText('TR-DEMO0000000'+i).locator('..').getByRole('button').click()
-      await wait('査定依頼・個別見積もり')
+      if(['declined','cancelled'].includes(status))await tap('過去の借り入れも表示')
+      await tap(new RegExp('^TR-DEMO0000000'+i))
+      assert.equal(await button('査定の状況を更新').count(),0)
+      if(status==='information_required'){
+        await wait('ケース裏面の写真をお送りください。')
+        await tap('前の画面に戻る')
+        await tap(new RegExp('^TR-DEMO0000000'+i))
+      }
       await shot('case-'+status,label,'査定・見積もり')
       if(status==='offered'){
         await tap('店頭')
         await shot('store','店頭での預け入れ','査定・見積もり')
+        // The detail must follow a refreshed workflow, even without leaving the screen.
+        const offer=fixture.workflow.supportCases[i]
+        offer.offer_jpy=120000
+        offer.version++
+        const client=await page.context().newCDPSession(page)
+        const touch=(type,y)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:y?[{x:165,y}]:[]})
+        await touch('touchStart',152)
+        for(const y of [168,184,202,220,250,272])await touch('touchMove',y)
+        await touch('touchEnd')
+        await client.detach()
+        await wait('¥120,000')
       }
     }
   },
@@ -222,7 +264,7 @@ export const journeys = {
     await tab('お知らせ')
     await tab('マイページ')
     await tap('融資・返済状況')
-    await page.getByText(/契約 a0000000$/).locator('..').getByRole('button').click()
+    await tap(/^契約 a0000000/)
     await wait(/対象外カードを着払いで返送します/)
     await shot('excluded','対象外カードの返送・延長確認中','契約・返却')
     await tap(/マリオ.*拡大表示/)
@@ -258,12 +300,27 @@ export const journeys = {
       await shot('web-'+slug,label,'案内ページ')
     }
   },
-  async account({tab,shot,tap}){
+  async account({tab,shot,tap,page,button,wait}){
     await tab('マイページ')
     await shot('mypage','マイページ','マイページ')
     for(const [id,title] of Object.entries(pages)){
       if(['summary','history'].includes(id))continue // Both open the transaction list.
+      if(id==='terms'){
+        const opened=page.context().waitForEvent('page')
+        await tap(title)
+        const document=await opened
+        await document.locator('h1').first().waitFor()
+        assert.equal(new URL(document.url()).pathname,'/lending/terms')
+        await shot('account-terms',title,'マイページ',document)
+        await document.close()
+        continue
+      }
       await tap(title)
+      if(id==='identity'){
+        await wait('確認済み')
+        assert.equal(await button('写真から選択する').count(),0)
+        assert.equal(await button('書類を撮影する').count(),0)
+      }
       await shot('account-'+id,title,'マイページ')
       if(id==='profile'){
         await tap('個人情報を編集')

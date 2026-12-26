@@ -18,6 +18,7 @@ vi.mock('../../../mobile/src/screens/CollateralLines',()=>({CollateralLines:()=>
 vi.mock('../../../mobile/src/use-app-back',()=>({useAppBack:()=>{}}))
 const api=vi.hoisted(()=>vi.fn())
 vi.mock('../../../mobile/src/api',()=>({lendingApi:api}))
+import type {SupportCase} from '@/lib/lending/support-case-types'
 import {SupportCasesScreen} from '../../../mobile/src/screens/SupportCasesScreen'
 afterEach(cleanup)
 it.each([
@@ -26,8 +27,8 @@ it.each([
  [315522,null,310000,false],
  [315522,200000,200000,false],
 ] as const)('chooses a whole 10,000 yen increment for offer %i and request %s',async(offer,requested,expected,disabled)=>{
- api.mockResolvedValue({cases:[{id:'case',version:1,status:'offered',offer_jpy:offer,requested_jpy:requested,offer_expires_at:new Date(Date.now()+86400000).toISOString()}],total:1})
- render(<SupportCasesScreen onChanged={async()=>{}}/>)
+ const item={id:'case',version:1,status:'offered',offer_jpy:offer,requested_jpy:requested,offer_expires_at:new Date(Date.now()+86400000).toISOString()} as SupportCase
+ render(<SupportCasesScreen item={item} onChanged={async()=>{}}/>)
  expect(await screen.findByLabelText('amount')).toHaveValue(String(expected))
  fireEvent.click(screen.getByRole('checkbox'))
  expect((screen.getByText('この見積もりで申し込む') as HTMLButtonElement).disabled).toBe(disabled)

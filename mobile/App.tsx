@@ -22,6 +22,7 @@ import {TransactionList} from './src/screens/TransactionList';
 import {buildTransactions} from '../lib/lending/transactions';
 import {useApplicationDraft,clearApplicationDraft} from './src/use-application-draft';
 import {collateralQuantity} from '../lib/lending/collateral-types';
+import {ActiveBalance,ContractTerms,ForfeitedBalance,LoanOption} from './src/screens/LoanOverview';
 import {BankPayment} from './src/screens/BankPayment';
 import { AccountScreen } from './src/screens/AccountScreen';
 import { NotificationsScreen } from './src/screens/NotificationsScreen';
@@ -46,8 +47,14 @@ const date = (value: string | null) => value ? new Date(value).toLocaleString('j
 function Action({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
   return <Button title={label} disabled={disabled} onPress={onPress}/>;
 }
+function DetailBack({label,disabled,onBack}:{label:string;disabled:boolean;onBack:()=>void}){
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onBack}
+    style={{width:44,height:44,marginVertical:-8,marginLeft:-10,alignItems:'center',justifyContent:'center'}}>
+    <RoyalIcon name="back"/>
+  </Pressable>;
+}
 type Send = (body: Record<string, unknown>) => Promise<void>;
-function LoanTile({ loan, reference, send, busy,initialPanel='summary' }: { loan: WorkflowLoan;reference:string; send: Send; busy: boolean;initialPanel?:'summary'|'repayment'|'extension' }) {
+function LoanTile({ loan, reference, send, busy,onNavigate,children,initialPanel='summary' }: { children?:React.ReactNode;onNavigate:()=>void;loan: WorkflowLoan;reference:string; send: Send; busy: boolean;initialPanel?:'summary'|'repayment'|'extension' }) {
   const [cancelReason, setCancelReason] = useState('');
   const [consent, setConsent] = useState(false);
   const [additionalConsent, setAdditionalConsent] = useState(false);
@@ -55,13 +62,23 @@ function LoanTile({ loan, reference, send, busy,initialPanel='summary' }: { loan
   const command = (action: LoanCommand, payload: Record<string, unknown> = {}) => void send({ type: 'command', loanId: loan.id, version: loan.version, action, payload });
   const pending = loan.requests.find(r => r.status === 'pending');
   const terms = loan.terms;
-  const [panel,setPanel]=useState<'summary'|'terms'|'repayment'|'extension'|'additional'|'history'|'cancel'>(initialPanel);
-  const paymentPanel=panel==='repayment'||panel==='extension';
+  const [requestedPanel,changePanel]=useState<'summary'|'terms'|'repayment'|'extension'|'additional'|'history'|'cancel'>(initialPanel);
+  const active=['active','repayment_pending'].includes(loan.status);
+  const forfeited=loan.status==='forfeited';
+  const canExtend=loan.status==='active'&&!pending&&!!loan.due_at&&Date.parse(loan.evaluated_at)<Date.parse(loan.due_at);
+  const panel=(requestedPanel==='extension'||requestedPanel==='additional')&&!canExtend||requestedPanel==='repayment'&&!active?'summary':requestedPanel;
+  function setPanel(next:typeof requestedPanel){changePanel(next);onNavigate()}
   useAppBack(panel!=='summary',20,()=>{if(!busy)setPanel('summary');return true});
-  return <View style={[styles.card,paymentPanel&&{padding:12,gap:10,borderRadius:12}]}>
-    <Text style={styles.badge}>{LOAN_STATUS_LABELS[loan.status]} · {reference}</Text>
-    {(paymentPanel||!loan.collateral_items?.length)&&<Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">{loan.card_name}</Text>}
-    {!paymentPanel&&<>
+  return <><View style={[styles.card,{padding:14,gap:12,borderRadius:14}]}>
+    <View style={[styles.row,{gap:4}]}>
+      <DetailBack label={panel==='summary'?'前の画面に戻る':'取引詳細に戻る'} disabled={busy}
+        onBack={()=>panel==='summary'?appBackActions.dispatch():setPanel('summary')}/>
+      <Text selectable style={[styles.badge,{flex:1}]}>{LOAN_STATUS_LABELS[loan.status]} · {reference}</Text>
+    </View>
+    {panel==='summary'&&<>
+    {active&&<ActiveBalance loan={loan} waiting={!!pending||loan.status==='repayment_pending'} onRepay={()=>setPanel('repayment')}/>}
+    {forfeited&&<ForfeitedBalance loan={loan}/>}
+    {!loan.collateral_items?.length&&<Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">{loan.card_name}</Text>}
     {loan.exception_return&&<View style={{gap:6}}>
       <Text style={styles.badge}>{loan.exception_return.returnedAt?'対象外カードを着払いで返送しました':'対象外カードを着払いで返送します'}</Text>
       {loan.exception_return.excluded.map((item,index)=><Text key={index} style={styles.body}>{item.name} × {item.quantity}枚 {item.certificationNumbers.filter(Boolean).join('、')}</Text>)}
@@ -69,22 +86,22 @@ function LoanTile({ loan, reference, send, busy,initialPanel='summary' }: { loan
       {!!loan.exception_return.retained.length&&<Text style={styles.muted}>再査定の対象カード</Text>}
     </View>}
     {(!loan.exception_return||loan.exception_return.retained.length>0)&&<CollateralLines items={loan.collateral_items}/>}
-    <Text style={styles.muted}>{loan.cert_number?`PSA / 鑑定番号 ${loan.cert_number}`:'個別見積もり'}</Text>
-    <Text style={styles.muted}>{['active','repayment_pending'].includes(loan.status) ? '借入元本' : '申込希望額'}</Text>
-    <Text style={styles.amount}>{yen(['active','repayment_pending'].includes(loan.status) ? loan.principal_jpy : loan.requested_jpy)}</Text>
-    <Text style={styles.body}>返済必要額: {loan.payoff_jpy ? yen(loan.payoff_jpy) : '—'}</Text>
-    <Text style={styles.body}>返済期限: {date(loan.due_at)}</Text></>}
-    {panel!=='summary'&&<Action label="取引詳細に戻る" disabled={busy} onPress={()=>setPanel('summary')}/>}
-    {panel==='summary'&&<><Action label={loan.status==='offered'?'融資条件を確認する':'契約条件を見る'} onPress={()=>setPanel('terms')}/>{['active','repayment_pending'].includes(loan.status)&&<Action label="返済手続きを確認" onPress={()=>setPanel('repayment')}/>}<Action label="手続き履歴を見る" onPress={()=>setPanel('history')}/></>}
-    {terms && panel==='terms'&& <View style={styles.inset}>
-      <Text style={styles.label}>契約条件</Text>
-      <Text style={styles.body}>元本 {yen(terms.principalJpy)} / 月利 {terms.monthlyRateBps / 100}% / {terms.termMonths}か月 / 手数料 {yen(terms.feesJpy)}</Text>
-      <Text style={styles.body}>満期返済額 {yen(terms.principalJpy + Math.ceil(terms.principalJpy * terms.monthlyRateBps * terms.termMonths / 10000))}</Text>
-      <Text style={styles.muted}>期間は出金日から数えます。期限前返済手数料は月単位で切り上げ、最低1か月分です。期限経過後は質流れの確認対象になります。</Text>
-      {loan.requests.filter(r => r.kind === 'extension' && r.status === 'completed').map(r => <Text key={r.id} style={styles.muted}>延長記録: 質料 {yen(r.amount_jpy)} / 期限 {date(r.consent_terms.newDueAt ?? null)}</Text>)}
-    </View>}
-    {loan.status === 'offered' && panel==='terms'&& <>
-      <ConsentLinks/><View style={styles.row}><Switch accessibilityLabel="契約条件への同意" value={consent} onValueChange={setConsent} disabled={busy} /><Text style={styles.body}>条件を確認し、同意します</Text></View>
+    {!!loan.cert_number&&<Text style={styles.muted}>PSA / 鑑定番号 {loan.cert_number}</Text>}
+    {!active&&!forfeited&&<>
+     <Text style={styles.muted}>申込希望額</Text>
+     <Text style={styles.amount}>{yen(loan.requested_jpy)}</Text>
+    </>}
+    {terms&&loan.status==='offered'&&<Action label="融資条件を確認する" onPress={()=>setPanel('terms')}/>}
+    <View>
+     {canExtend&&<LoanOption title="期限の延長を確認" onPress={()=>setPanel('extension')}/>}
+     {terms&&loan.status!=='offered'&&<LoanOption title="契約条件を見る" onPress={()=>setPanel('terms')}/>}
+     <LoanOption title="手続き履歴を見る" onPress={()=>setPanel('history')}/>
+     {canExtend&&<LoanOption title="追加借入を相談" onPress={()=>setPanel('additional')}/>}
+    </View>
+    </>}
+    {panel==='terms'&&<ContractTerms loan={loan}/>}
+    {terms && loan.status === 'offered' && panel==='terms'&& <>
+      <ConsentLinks/><View style={styles.row}><Switch accessibilityLabel="契約条件への同意" value={consent} onValueChange={setConsent} disabled={busy} /><Text style={[styles.body,{flex:1}]}>条件を確認し、同意します</Text></View>
       <Action label="この条件に同意する" disabled={busy || !consent} onPress={() => command('accept', { termsAccepted: true })} />
     </>}
     {panel==='summary'&&loan.status==='submitted'&&<Text style={styles.muted}>PSA10のカードのみお送りください。{LENDING_RETURN_NOTICE}</Text>}
@@ -95,21 +112,18 @@ function LoanTile({ loan, reference, send, busy,initialPanel='summary' }: { loan
       <Action label="キャンセルして返却を依頼" disabled={busy} onPress={()=>Alert.alert('申込をキャンセルしますか？','預けたカードは返却手続きを行います。',[{text:'戻る',style:'cancel'},{text:'キャンセルする',style:'destructive',onPress:()=>command('cancel',{reason:cancelReason.trim()||'利用者による申込キャンセル'})}])}/>
     </>}
     {['active','repayment_pending'].includes(loan.status)&&panel==='repayment'&&<BankPayment loan={loan} kind="repayment" busy={busy} onReport={command}/>}
-    {loan.status === 'active' && <>
-      {!pending && loan.due_at && Date.parse(loan.evaluated_at) < Date.parse(loan.due_at) && <>
-        {panel==='summary'&&<><Action label="期限の延長を確認" onPress={()=>setPanel('extension')}/><Action label="追加借入を相談" onPress={()=>setPanel('additional')}/></>}
+    {canExtend&&<>
         {panel==='extension'&&<BankPayment loan={loan} kind="extension" busy={busy} onReport={command}/>}
         {panel==='additional'&&<><TextInput accessibilityLabel="追加借入の相談額" value={additional} onChangeText={setAdditional} keyboardType="number-pad" style={styles.input} editable={!busy} />
         <Text style={styles.muted}>追加借入は再査定・変更契約が必要です。ここでは相談のみ受け付けます。</Text>
         <View style={styles.row}><Switch accessibilityLabel="追加借入の相談申請への同意" value={additionalConsent} onValueChange={setAdditionalConsent} disabled={busy} /><Text style={styles.body}>相談申請の内容を確認しました</Text></View>
         <Action label="追加借入を相談" disabled={busy || !additionalConsent || !/^\d+$/.test(additional) || Number(additional) < 10000 || Number(additional) % 10000 !== 0 || Number(additional) > 10000000 - loan.principal_jpy} onPress={() => command('request_additional', { amountJpy: Number(additional), termsAccepted: true })} /></>}
-      </>}
     </>}
     {pending && <Text style={styles.badge}>{pending.kind === 'extension' ? '延長申請' : '追加借入相談'}を確認中</Text>}
     {loan.status === 'repayment_pending' && <Text style={styles.muted}>運営が入金を照合しています。確認後にカードを返却します。</Text>}
     {panel==='history'&&<><Text style={styles.label}>手続き履歴</Text>
     {loan.events.map(event => <Text key={event.version} style={styles.muted}>{date(event.created_at)} / {LOAN_STATUS_LABELS[event.to_status]}{event.reason ? ` / ${event.reason}` : ''}</Text>)}</>}
-  </View>;
+  </View>{panel==='summary'&&children}</>;
 }
 
 export default function App() {
@@ -142,6 +156,14 @@ function LendingApp() {
   const [guestCard,setGuestCard]=useState<DiscoveryCard|null>(null);
   const draft=useApplicationDraft(state?getInboxStorageKey():null);
   const transactions=useMemo(()=>buildTransactions(state?.loans??[],inboxCases,now),[state,inboxCases,now]);
+  const images=useMemo(()=>{
+    const map=new Map<string,string>();
+    for(const record of [...(state?.loans??[]),...inboxCases]){
+      const image=record.collateral_items?.find(row=>row.imageUrl)?.imageUrl;
+      if(image)map.set(record.id,image);
+    }
+    return map;
+  },[state,inboxCases]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -253,7 +275,12 @@ function LendingApp() {
     if (busy) return; setBusy(true);setError('');
     try { await reload(); } catch (cause) { setError(cause instanceof Error ? cause.message : '情報を更新できません。'); } finally { setBusy(false); }
   }
+  // React Native Web's RefreshControl doesn't implement the native pull gesture.
+  const pullStart=useRef<{x:number;y:number}|null>(null);
+  const [releaseToRefresh,setReleaseToRefresh]=useState(false);
+  const webPull=Platform.OS==='web'&&state&&tab==='loans';
   function switchTab(next: typeof tab) {
+    pullStart.current=null;setReleaseToRefresh(false);
     setExpiredLink(false); setSupportOpen(false);
     if (next !== 'account') setAuthLanding(null);
     if(!state&&next!=='account')setGuestCard(null);
@@ -282,7 +309,27 @@ function LendingApp() {
       <ApplicationCartButton disabled={busy} count={collateralQuantity(draft.items)} onPress={()=>{setTab('assessment');setBasketRequest(value=>value+1);setError('');setNotice('')}}/>
       </View>
     </View>
-    {!(state&&(tab==='assessment'||tab==='inbox'))&&<ScrollView ref={scroll} onScroll={event=>{scrollPositions.current[tab]=event.nativeEvent.contentOffset.y}} scrollEventThrottle={100} contentContainerStyle={[styles.content,tab==='home'&&styles.homeContent]} keyboardShouldPersistTaps="handled" refreshControl={state?<RefreshControl refreshing={busy} onRefresh={() => void refresh()} tintColor={colors.gold} />:undefined}>
+    {!(state&&(tab==='assessment'||tab==='inbox'))&&<ScrollView ref={scroll}
+      onScroll={event=>{scrollPositions.current[tab]=event.nativeEvent.contentOffset.y}}
+      scrollEventThrottle={webPull?16:100}
+      onTouchStart={webPull?({nativeEvent:e})=>{
+        pullStart.current=!busy&&e.touches.length===1&&(scrollPositions.current.loans??0)<=0?{x:e.touches[0].pageX,y:e.touches[0].pageY}:null;
+      }:undefined}
+      onTouchMove={webPull?({nativeEvent:e})=>{
+        const start=pullStart.current;
+        if(!start||!e.touches.length)return;
+        const touch=e.touches[0];
+        const dy=touch.pageY-start.y;
+        if(e.touches.length!==1||dy< -6||Math.abs(touch.pageX-start.x)>45||(scrollPositions.current.loans??0)>0)pullStart.current=null;
+        setReleaseToRefresh(!!pullStart.current&&dy>=64);
+      }:undefined}
+      onTouchEnd={webPull?({nativeEvent:e})=>{
+        const start=pullStart.current;
+        pullStart.current=null;setReleaseToRefresh(false);
+        const touch=e.changedTouches[0];
+        if(start&&touch&&touch.pageY-start.y>=64&&Math.abs(touch.pageX-start.x)<=45)void refresh();
+      }:undefined}
+      onTouchCancel={webPull?()=>{pullStart.current=null;setReleaseToRefresh(false)}:undefined} contentContainerStyle={[styles.content,tab==='home'&&styles.homeContent]} keyboardShouldPersistTaps="handled" refreshControl={state?<RefreshControl refreshing={busy} onRefresh={() => void refresh()} tintColor={colors.gold} />:undefined}>
       {tab==='home'&&!state&&!showLinkHelp&&<HomeBanners active={!toolsOpen}/>}
       {error && !showLinkHelp ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       {notice ? <Text accessibilityLiveRegion="polite" style={styles.success}>{notice}</Text> : null}
@@ -296,10 +343,18 @@ function LendingApp() {
         </>}
       </>}
       {state&&tab==='home'&&<HomeScreen onPageChange={()=>scroll.current?.scrollTo({y:0,animated:false})} state={state} items={transactions} now={now} banner={<HomeBanners active={!toolsOpen}/>} draftCount={collateralQuantity(draft.items)} onApply={()=>switchTab('assessment')} onTransactions={()=>{switchTab('loans');setFocusedLoan(null)}} onOpen={(id,panel)=>{setLoanEntry(panel?{id,panel}:null);switchTab('loans');setFocusedLoan(id);requestAnimationFrame(()=>scroll.current?.scrollTo({y:0,animated:false}))}} onIdentity={()=>{switchTab('account');setAccountPage('identity')}} onInbox={()=>switchTab('inbox')} notices={inbox}/>}
+      {webPull&&(releaseToRefresh||busy)&&<Text style={styles.badge}>{busy?'更新中…':'離して更新'}</Text>}
       {state?.transactionsUnavailable&&<Text style={styles.error}>査定依頼の一部を取得できません。一覧を更新してください。</Text>}
-      {state && tab==='loans'&&<TransactionList items={transactions} selectedId={focusedLoan} onSelect={id=>{setLoanEntry(null);setFocusedLoan(id);scroll.current?.scrollTo({y:0,animated:false})}} onApply={()=>switchTab('assessment')} renderDetail={item=>{
+      {state && tab==='loans'&&<TransactionList items={transactions} imageFor={item=>images.get(item.loanId??'')??images.get(item.caseId??'')} selectedId={focusedLoan} onSelect={id=>{setLoanEntry(null);setFocusedLoan(id);scroll.current?.scrollTo({y:0,animated:false})}} onApply={()=>switchTab('assessment')} renderDetail={item=>{
        const loan=state.loans.find(loan=>loan.id===item.loanId);
-       return <>{loan?<LoanTile key={`${loan.id}-${loan.version}-${loanEntry?.id===item.id?loanEntry.panel:'summary'}`} initialPanel={loanEntry?.id===item.id?loanEntry.panel:'summary'} loan={loan} reference={item.reference} send={send} busy={busy}/>:item.caseId?<SupportCasesScreen caseId={item.caseId} onChanged={reload}/>:<Text style={styles.muted}>一覧を更新してください。</Text>}{loan&&item.caseId&&<SupportCasesScreen showCards={false} caseId={item.caseId} onChanged={reload}/>}</>;
+       const support=inboxCases.find(row=>row.id===item.caseId);
+       const details=support?<SupportCasesScreen key={support.id} item={support} showCards={!loan} onChanged={reload}
+        back={!loan&&<DetailBack label="前の画面に戻る" disabled={busy} onBack={()=>appBackActions.dispatch()}/>}/>:null;
+       if(!loan)return details??<Text style={styles.muted}>一覧を更新してください。</Text>;
+       const entry=loanEntry?.id===item.id?loanEntry.panel:'summary';
+       return <LoanTile key={`${loan.id}-${loan.version}-${entry}`} initialPanel={entry}
+        onNavigate={()=>scroll.current?.scrollTo({y:0,animated:false})}
+        loan={loan} reference={item.reference} send={send} busy={busy}>{details}</LoanTile>;
       }}/>}
 
       {state && tab === 'account' && <AccountScreen initialPage={accountPage} onTransactions={()=>{switchTab('loans');setFocusedLoan(null)}} onUpdated={reload} onSignOut={()=>void signOut()} signingOut={busy}/>}

@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type ComponentRef} from 'react';
-import {ActivityIndicator,Image,Keyboard,Pressable,ScrollView,Text,TextInput,View} from 'react-native';
+import {ActivityIndicator,Image,Keyboard,Modal,Pressable,ScrollView,Text,TextInput,View} from 'react-native';
 import {randomUUID} from 'expo-crypto';
 import type {DiscoveryCard,DiscoverySearch,ImageDiscoverySearch} from '../../../lib/lending/discovery-types';
 import type {CollateralItem} from '../../../lib/lending/collateral-types';
@@ -18,6 +18,25 @@ import {CollateralBasket} from './CollateralBasket';
 import {CardCapture} from './CardCapture';
 import {LENDING_GRADE,LENDING_GRADE_ONLY} from '../../../lib/lending/grade-policy';
 import {selectCardImage} from '../select-card-image';
+
+function CardPhoto({card}:{card:DiscoveryCard}){
+ const [open,setOpen]=useState(false);
+ useAppBack(open,50,()=>{setOpen(false);return true});
+ if(!card.imageUrl)return <Text style={ui.muted}>画像なし</Text>;
+ const source={uri:card.imageUrl};
+ return <>
+  <Pressable accessibilityRole="button" accessibilityLabel={card.name+'を拡大表示'} onPress={()=>setOpen(true)}>
+   <Image source={source} alt={card.name} style={{width:86,height:120}} resizeMode="contain"/>
+  </Pressable>
+  <Modal visible={open} transparent animationType="fade" onRequestClose={()=>setOpen(false)}>
+   <Pressable accessibilityRole="button" accessibilityLabel="拡大画像を閉じる" onPress={()=>setOpen(false)} style={{flex:1,backgroundColor:'#07131fee',padding:24,alignItems:'center',justifyContent:'center',gap:18}}>
+    <Image source={source} alt={card.name} style={{width:'100%',height:'62%'}} resizeMode="contain"/>
+    <Text style={[ui.body,{textAlign:'center',color:'#fff'}]}>{card.name}</Text>
+    <RoyalIcon name="close" color="#fff" size={20}/>
+   </Pressable>
+  </Modal>
+ </>;
+}
 
 type Route='camera'|'manual'|'results'|'added';
 const noop=()=>{};
@@ -130,8 +149,19 @@ export function ApplicationScreen({guestCard,consumeGuestCard,active,items,onCha
   {!!error&&<Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
   {selected?<>
    <Button title="候補一覧に戻る" secondary onPress={()=>{setSelected(null);setRoute(origin);setError('')}}/>
-   <View style={ui.card}>{selected.card.imageUrl?<Image alt={selected.card.name} source={{uri:selected.card.imageUrl}} accessibilityLabel={selected.card.name} style={{height:330,width:'100%'}} resizeMode="contain"/>:<Text style={ui.muted}>画像は準備中です</Text>}<Text style={ui.title}>{selected.card.name}</Text><Text style={ui.body}>型番 {selected.card.cardNumber||'未登録'}</Text><Text style={ui.muted}>版・言語・型番が、お手元のカードと一致することを確認してください。</Text><Text style={ui.label}>{LENDING_GRADE_ONLY}</Text><Field label="枚数" value={quantity} onChangeText={setQuantity} keyboardType="number-pad" maxLength={3}/><Field label="傷・白かけ・ケース破損など（任意）" value={condition} onChangeText={setCondition} maxLength={300} multiline/></View>
-   {line&&<ReferenceEstimate {...reference} onRefresh={reference.refresh}/>}
+   <View style={[ui.card,{padding:14,borderRadius:14,gap:12}]}>
+    <View style={ui.row}>
+     <CardPhoto card={selected.card}/>
+     <View style={{flex:1,gap:6}}>
+      <Text style={[ui.title,{fontSize:16,lineHeight:23}]}>{selected.card.name}</Text>
+      <Text style={ui.muted}>型番 {selected.card.cardNumber||'未登録'}</Text>
+     </View>
+    </View>
+    {line&&line.quantity<=100?<ReferenceEstimate compact {...reference} onRefresh={reference.refresh}/>:<Text style={ui.error}>枚数は1〜100枚で入力してください。</Text>}
+   </View>
+   <Text style={ui.label}>{LENDING_GRADE_ONLY}</Text>
+   <Field label="枚数" value={quantity} onChangeText={setQuantity} keyboardType="number-pad" maxLength={3}/>
+   <Field label="傷・白かけ・ケース破損など（任意）" value={condition} onChangeText={setCondition} maxLength={300} multiline/>
    <Button title="申込に追加" disabled={!line||line.quantity>100} onPress={()=>{if(line)addItem(line)}}/>
   </>:<>
    {route==='manual'?<>

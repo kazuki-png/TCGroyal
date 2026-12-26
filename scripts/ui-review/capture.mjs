@@ -89,7 +89,8 @@ async function walk(key, run) {
     await tab('ホーム')
   }
   const screens=[]
-  async function shot(id,title,group) {
+  const appPage=page
+  async function shot(id,title,group,page=appPage) {
     await pause(360)
     if(errors.length)throw Error(errors.join(', '))
     await page.evaluate(()=>document.fonts.ready)

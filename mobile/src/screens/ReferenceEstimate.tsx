@@ -1,12 +1,30 @@
 import {ActivityIndicator,Text,View} from 'react-native';
 import type {BundleEstimate} from '../../../lib/lending/bundle-estimate-types';
-import {Button,ui} from '../ui';
+import {Button,ui,yen} from '../ui';
 import {colors} from '../theme';
 import {useEffect,useState} from 'react';
-export function ReferenceEstimate({estimate,loading,error,onRefresh,onUse,disabled=false}:{estimate:BundleEstimate|null;loading:boolean;error:string;onRefresh:()=>void;onUse?:(amount:number)=>void;disabled?:boolean}){
+export function ReferenceEstimate({estimate,loading,error,onRefresh,onUse,disabled=false,compact=false}:{compact?:boolean;estimate:BundleEstimate|null;loading:boolean;error:string;onRefresh:()=>void;onUse?:(amount:number)=>void;disabled?:boolean}){
  const [now,setNow]=useState(Date.now);
  useEffect(()=>{if(!estimate)return;const timer=setTimeout(()=>setNow(Date.now()),Math.max(0,Date.parse(estimate.expiresAt)-Date.now())+50);return()=>clearTimeout(timer)},[estimate]);
  const expired=!!estimate&&Date.parse(estimate.expiresAt)<=now;
+ if(compact){
+  if(loading)return <ActivityIndicator accessibilityLabel="参考額を計算中" color={colors.gold}/>;
+  if(error||expired)return <View style={{gap:6}}>
+   <Text accessibilityRole="alert" style={ui.error}>{error||'参考額の有効期限が切れました。'}</Text>
+   <Button title="参考額を再取得" secondary disabled={disabled} onPress={onRefresh}/>
+  </View>;
+  if(!estimate)return null;
+  return <View accessibilityLiveRegion="polite" style={{gap:5,borderTopWidth:1,borderColor:colors.border,paddingTop:10}}>
+   <View style={[ui.row,{justifyContent:'space-between',flexWrap:'wrap',gap:4}]}>
+    <Text style={ui.label}>融資可能額</Text>
+    <Text style={[ui.amount,{fontSize:23}]}>{estimate.amountJpy==null?'個別査定':yen(estimate.amountJpy)}</Text>
+   </View>
+   <View style={[ui.row,{justifyContent:'space-between',flexWrap:'wrap',gap:4}]}>
+    <Text style={ui.muted}>評価額</Text>
+    <Text style={ui.body}>{estimate.valuationJpy==null?'個別査定':yen(estimate.valuationJpy)}</Text>
+   </View>
+  </View>;
+ }
  const manual=estimate?.lines.filter(line=>line.amountJpy===null).length??0;
  const subtotal=estimate?.lines.reduce((sum,line)=>sum+(line.amountJpy??0),0)??0;
  return <View style={ui.card}>

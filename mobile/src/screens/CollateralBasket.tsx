@@ -1,4 +1,4 @@
-import {LENDING_GRADE,LENDING_GRADE_ONLY,LENDING_RETURN_NOTICE} from '../../../lib/lending/grade-policy';
+import {LENDING_GRADE,LENDING_RETURN_NOTICE} from '../../../lib/lending/grade-policy';
 import {ConsentLinks} from './ConsentLinks';
 import {useReferenceEstimate} from '../use-reference-estimate';
 import {requestedAmountError} from '../../../lib/lending/requested-amount';
@@ -45,9 +45,10 @@ export function CollateralBasket({items,onChange,onApplied,onBack,onReset,onSubm
   {reference.estimate?.amountJpy!=null&&reference.estimate.amountJpy<100000&&<Text style={ui.muted}>融資は10万円からです。カードを追加して再計算できます。</Text>}
   <Field label="融資希望額（円・任意）" placeholder="金額を入力" value={value.requestedAmount} onChangeText={requestedAmount=>change({requestedAmount})} keyboardType="number-pad" maxLength={16} editable={!busy&&items.length>0}/>
   {(ineligible||!!value.requestedAmount)&&!!validation&&<Text accessibilityRole="alert" style={ui.error}>{validation}</Text>}
-  <Button title={notesOpen?'相談内容を閉じる':value.notes?'相談内容を編集（任意）':'相談内容を追加（任意）'} secondary disabled={busy} onPress={()=>setNotesOpen(!notesOpen)}/>
+  {!notesOpen&&<Button title="相談内容を追加（任意）" secondary disabled={busy} onPress={()=>setNotesOpen(true)}/>}
+
   {notesOpen&&<Field label="相談内容（任意）" value={value.notes} onChangeText={notes=>change({notes})} multiline maxLength={1000} editable={!busy}/>}
-  <Text style={ui.muted}>{LENDING_GRADE_ONLY}{LENDING_RETURN_NOTICE}</Text>
+  <Text style={ui.muted}>{LENDING_RETURN_NOTICE}</Text>
   <ConsentLinks/>
   <View style={ui.row}><RoyalSwitch accessibilityLabel="すべてPSA10であることを確認し、査定依頼の登録に同意する" value={agreed} disabled={busy||!items.length||ineligible||reference.loading||!reference.estimate} onValueChange={checked=>setConsentSignature(checked?consentKey:null)}/><Text style={[ui.body,{flex:1}]}>すべてPSA10であることを確認し、査定依頼の登録に同意します</Text></View>
   <Text style={ui.muted}>正式な融資条件は現物確認後に確定します。</Text>

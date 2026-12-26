@@ -6,7 +6,8 @@ import {SupabaseLogin} from '../../../mobile/src/screens/SupabaseLogin';
 vi.mock('../../../mobile/node_modules/react/index.js', () => import('react'));
 vi.mock('../../../mobile/node_modules/react-native/index.js', () => {
   const Box=({children}:{children:React.ReactNode})=><div>{children}</div>;
-  return {View:Box, Text:Box};
+  return {View:Box, Text:Box, Pressable:({children,onPress,disabled}:{children:React.ReactNode;onPress:()=>void;disabled?:boolean})=>
+    <button disabled={disabled} onClick={onPress}>{children}</button>};
 });
 vi.mock('../../../mobile/src/ui', () => ({
   ui: {},

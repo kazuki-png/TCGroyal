@@ -5,6 +5,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {colors} from '../theme';
 import {Button,ui} from '../ui';
 import {SUPPORT_LINE_URL} from '../support-estimate';
+import {openConsentDocument} from './ConsentLinks';
 import {AccountDetails} from './AccountDetails';
 import {AccountSecurity} from './AccountSecurity';
 import {PushSettings} from './PushSettings';
@@ -30,7 +31,8 @@ export function AccountMenu({onUpdated,onSignOut,signingOut=false,onTransactions
  useAppBack(page!==null,40,()=>{close();return true});
  async function contact(){try{await Linking.openURL(SUPPORT_LINE_URL)}catch{setError('LINEを開けませんでした。TCG ROYAL公式LINEからお問い合わせください。')}}
  return <View style={{gap:26,paddingBottom:10}}>
-  {groups.map(group=><View key={group.title} style={{gap:10}}><Text style={s.groupTitle}>{group.title}</Text><View style={s.group}>{group.rows.map((row,index)=><MenuRow key={row.page} label={titles[row.page]} icon={row.icon} last={index===group.rows.length-1} danger={row.page==='delete'} onPress={()=>{if(onTransactions&&(row.page==='summary'||row.page==='history'))onTransactions();else setPage(row.page)}}/>)}</View></View>)}
+  {!page&&!!error&&<Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
+  {groups.map(group=><View key={group.title} style={{gap:10}}><Text style={s.groupTitle}>{group.title}</Text><View style={s.group}>{group.rows.map((row,index)=><MenuRow key={row.page} label={titles[row.page]} icon={row.icon} last={index===group.rows.length-1} danger={row.page==='delete'} onPress={()=>{setError('');if(row.page==='terms')void openConsentDocument('terms').catch(()=>setError('利用規約を開けませんでした。もう一度お試しください。'));else if(onTransactions&&(row.page==='summary'||row.page==='history'))onTransactions();else setPage(row.page)}}/>)}</View></View>)}
   <View style={s.group}><MenuRow label="ログアウト" icon="logout" danger last disabled={signingOut} onPress={()=>Alert.alert('ログアウト','この端末からログアウトしますか？ 保存した申込下書きはこの端末から削除されます。',[{text:'戻る',style:'cancel'},{text:'ログアウト',style:'destructive',onPress:onSignOut}])}/></View>
   <Modal visible={page!==null} animationType="slide" onRequestClose={()=>{appBackActions.dispatch()}}>
    <View style={[s.modal,{paddingTop:insets.top}]}>
@@ -39,7 +41,7 @@ export function AccountMenu({onUpdated,onSignOut,signingOut=false,onTransactions
      {(page==='profile'||page==='identity'||page==='summary'||page==='history')&&<AccountDetails key={page} section={page} onUpdated={onUpdated} onBusyChange={setBusy}/>}
      {(page==='email'||page==='password')&&<AccountSecurity key={page} mode={page} onBusyChange={setBusy}/>}
      {page==='notifications'&&<PushSettings/>}
-     {(page==='terms'||page==='privacy')&&<View style={ui.card}><Text style={ui.title}>{titles[page]}</Text><Text style={ui.body}>現在準備中です。正式な内容は公開前にご案内します。</Text></View>}
+     {page==='privacy'&&<View style={ui.card}><Text style={ui.title}>{titles[page]}</Text><Text style={ui.body}>現在準備中です。正式な内容は公開前にご案内します。</Text></View>}
      {page==='support'&&<View style={ui.card}><Text style={ui.title}>サポートへお問い合わせ</Text><Text style={ui.body}>査定・ご契約・返済やアプリについてのお問い合わせは、TCG ROYAL公式LINEで受け付けています。</Text><Text style={ui.muted}>案件についてのご相談は受付番号をお知らせください。パスワードや本人確認書類はLINEへ送らないでください。</Text><Button title="公式LINEを開く" onPress={()=>void contact()}/></View>}
      {page==='delete'&&<View style={ui.card}><Text style={ui.title}>アカウントの削除について</Text><Text style={ui.body}>退会・アカウント削除をご希望の場合は、公式LINEからお問い合わせください。契約・返済状況を確認のうえ、運営がご案内します。</Text><Text style={ui.muted}>この画面を開いただけでは、退会やデータの削除は行われません。</Text><Button title="削除についてサポートへ相談" secondary onPress={()=>void contact()}/></View>}
      {!!error&&<Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
